@@ -1,0 +1,9 @@
+---
+# yamllint settings for project.yml and the GitHub workflows: the repository's 120-column style, and the workflow
+# trigger key `on:` is not a boolean.
+extends: default
+rules:
+  line-length:
+    max: 120
+  truthy:
+    check-keys: false
