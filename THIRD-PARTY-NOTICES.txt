@@ -1,0 +1,46 @@
+Plume — third-party notices
+===========================
+
+Plume is © 2026 The Plume authors, licensed under the GNU General Public License, version 3 or (at your option) any
+later version (see COPYING).
+
+Plume includes or uses the components below. The licence texts are in the licenses/ folder; they are copied
+unchanged from the pinned source archives.
+
+
+1. Shipped in the Plume app (statically linked)
+-----------------------------------------------
+
+qpdf 12.4.4
+  Licence:  Apache License 2.0 (licenses/qpdf/LICENSE.txt, licenses/qpdf/NOTICE.md)
+  Source:   https://github.com/qpdf/qpdf, tag v12.4.4
+  Archive:  qpdf-12.4.4.tar.gz
+            SHA-256 a01a144904e591f075ffb9e9e559efb52996279badd88ac46d662d3bbc5e36ef
+  Notes:    built from source with the native crypto provider only; qpdf's own NOTICE (copyright, public-domain
+            Rijndael code, sphlib SHA-2 code under an MIT-style licence) is reproduced in licenses/qpdf/NOTICE.md.
+
+libjpeg-turbo 3.2.2
+  Licence:  IJG License + BSD-3-Clause + zlib License (licenses/libjpeg-turbo/LICENSE.md,
+            licenses/libjpeg-turbo/README.ijg)
+  Source:   https://github.com/libjpeg-turbo/libjpeg-turbo, tag 3.2.2
+  Archive:  libjpeg-turbo-3.2.2.tar.gz
+            SHA-256 6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a
+  This software is based in part on the work of the Independent JPEG Group.
+
+zlib is provided by macOS and is not shipped with Plume.
+
+
+2. Used to build or test Plume only (not shipped)
+-------------------------------------------------
+
+XcodeGen 2.49.1      MIT License        https://github.com/yonaskolb/XcodeGen
+                     generates the Xcode project from project.yml in continuous integration.
+reportlab 5.2.0      BSD License        https://pypi.org/project/reportlab/
+Pillow 13.0.0        MIT-CMU License    https://pypi.org/project/pillow/
+charset-normalizer   MIT License        https://pypi.org/project/charset-normalizer/
+  3.5.3              (dependency of reportlab)
+                     reportlab, Pillow and charset-normalizer generate the synthetic test corpus
+                     (tools/corpus/requirements.txt pins them with SHA-256 hashes).
+Ghostscript          GNU AGPL-3.0       https://www.ghostscript.com/
+                     installed in continuous integration and run as an external command, only to measure
+                     its output for the engine comparison; never linked with or distributed by Plume.

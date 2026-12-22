@@ -1,0 +1,180 @@
+"""Unit tests for make_corpus.py and rawpdf.py — run from the repository root, with reportlab and Pillow installed
+(tools/corpus/requirements.txt):
+
+    python -I -m unittest discover -s tools/corpus/tests
+
+The corpus is generated twice with --small into throw-away folders outside the repository."""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOL = os.path.dirname(HERE)
+SCRIPT = os.path.join(TOOL, "make_corpus.py")
+sys.path.insert(0, TOOL)
+import rawpdf  # noqa: E402
+
+PAGE = re.compile(rb"/Type\s*/Page(?![A-Za-z])")
+EXPECTED_FILES = {"scan-colour-300dpi.pdf", "scan-grey-300dpi.pdf", "phone-photos.pdf", "mixed-text-photos.pdf",
+                  "text-only.pdf", "vector-only.pdf", "already-optimised.pdf", "edge-cases.pdf", "encrypted.pdf"}
+
+
+def generate(out):
+    r = subprocess.run([sys.executable, "-I", SCRIPT, "--out", out, "--small"], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise AssertionError(r.stdout + r.stderr)
+    with open(os.path.join(out, "manifest.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def digests(folder):
+    out = {}
+    for n in sorted(os.listdir(folder)):
+        if n.endswith(".pdf"):
+            with open(os.path.join(folder, n), "rb") as f:
+                out[n] = hashlib.sha256(f.read()).hexdigest()
+    return out
+
+
+class CorpusTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="plume-corpus-test-")
+        cls.a, cls.b = os.path.join(cls.tmp, "a"), os.path.join(cls.tmp, "b")
+        cls.manifest = generate(cls.a)
+        generate(cls.b)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def read(self, name):
+        with open(os.path.join(self.a, name), "rb") as f:
+            return f.read()
+
+    def test_manifest_lists_every_file_with_its_expectations(self):
+        m = self.manifest
+        self.assertTrue(m["small"])
+        self.assertEqual(m["seed"], 20261222)
+        self.assertEqual(set(m["files"]), EXPECTED_FILES)
+        self.assertEqual(set(n for n in os.listdir(self.a) if n.endswith(".pdf")), EXPECTED_FILES)
+        for name, e in m["files"].items():
+            for key in ("kind", "pages", "has_text", "images", "expected", "bytes", "sha256"):
+                self.assertIn(key, e, name)
+            self.assertEqual(set(e["expected"]), set(m["presets"]), name)
+            self.assertTrue(set(e["expected"].values()) <= set(m["outcomes"]), name)
+            self.assertEqual(e["bytes"], os.path.getsize(os.path.join(self.a, name)), name)
+        f = m["files"]
+        for name in ("scan-colour-300dpi.pdf", "scan-grey-300dpi.pdf", "phone-photos.pdf", "mixed-text-photos.pdf"):
+            self.assertEqual(set(f[name]["expected"].values()), {"compressed"}, name)
+            self.assertGreater(f[name]["screen_max_ratio"], 0)
+        for name in ("text-only.pdf", "vector-only.pdf", "already-optimised.pdf"):
+            self.assertEqual(set(f[name]["expected"].values()), {"alreadyOptimised"}, name)
+        self.assertEqual(set(f["encrypted.pdf"]["expected"].values()), {"encrypted"})
+        self.assertTrue(f["mixed-text-photos.pdf"]["has_text"])
+        self.assertFalse(f["phone-photos.pdf"]["has_text"])
+
+    def test_files_are_pdfs_with_the_announced_page_count(self):
+        for name, e in self.manifest["files"].items():
+            data = self.read(name)
+            self.assertTrue(data.startswith(b"%PDF-"), name)
+            self.assertIn(b"%%EOF", data[-32:], name)
+            self.assertEqual(len(PAGE.findall(data)), e["pages"], name)
+            self.assertNotIn(b"ASCII85Decode", data, name)                # no filter chain from reportlab
+
+    def test_image_encodings(self):
+        self.assertEqual(self.read("phone-photos.pdf").count(b"/DCTDecode"), 4)
+        self.assertEqual(self.read("scan-colour-300dpi.pdf").count(b"/DCTDecode"), 3)
+        self.assertEqual(self.read("scan-grey-300dpi.pdf").count(b"/DCTDecode"), 0)  # grey scans are Flate
+        self.assertIn(b"/DeviceGray", self.read("scan-grey-300dpi.pdf"))
+        self.assertIn(b"/SMask", self.read("mixed-text-photos.pdf"))
+        self.assertIn(b"/Encrypt", self.read("encrypted.pdf"))
+        self.assertNotIn(b"/Encrypt", self.read("text-only.pdf"))
+        self.assertIn(b"/Helvetica", self.read("text-only.pdf"))
+        self.assertNotIn(b"/FontFile", self.read("text-only.pdf"))         # base-14 font, not embedded
+
+    def test_edge_cases_hold_one_image_per_skip_rule(self):
+        e = self.manifest["files"]["edge-cases.pdf"]
+        want = {r: 1 for r in self.manifest["skip_reasons"]}
+        want["cmyk"] = 2                                                   # a Flate one and a JPEG one
+        self.assertEqual(e["skip_counts"], want)
+        self.assertEqual(e["eligible_images"], 3)                          # shared, in-form, inherited
+        shared = [i for i in e["edge_images"] if i["name"] == "shared"][0]
+        self.assertEqual(shared["pages"], [2, 3])
+        data = self.read("edge-cases.pdf")
+        for token in (b"/Indexed", b"/DeviceCMYK", b"/ImageMask true", b"/BitsPerComponent 16", b"/Decode [1 0]",
+                      b"/Mask [200 255 200 255 200 255]", b"/Subtype /Form"):
+            self.assertIn(token, data, token)
+        m = re.search(rb"(\d+) 0 obj\n<<[^\n]*/Resources <</XObject <</Self (\d+) 0 R>>>>", data)
+        self.assertIsNotNone(m, "the self-referencing Form")
+        self.assertEqual(m.group(1), m.group(2))
+        pages = re.findall(rb"<</Type /Page /Parent \d+ 0 R /MediaBox \[0 0 595 842\] /Contents \d+ 0 R( /Resources)?",
+                           data)
+        self.assertEqual(pages.count(b""), 1)                              # one page inherits /Resources
+
+    def test_two_runs_give_the_same_bytes_on_the_same_machine(self):
+        self.maxDiff = None
+        self.assertEqual(digests(self.a), digests(self.b))
+
+    def test_out_inside_a_git_working_tree_is_refused(self):
+        repo = os.path.join(self.tmp, "repo")
+        os.makedirs(repo)
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        r = subprocess.run([sys.executable, "-I", SCRIPT, "--out", os.path.join(repo, "corpus"), "--small"],
+                           capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("inside a git working tree", r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(repo, "corpus")))
+
+
+class InsideRepoTest(unittest.TestCase):
+    def test_a_git_entry_above_is_found_without_git(self):
+        import make_corpus
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "repo", ".git"))
+            os.makedirs(os.path.join(d, "plain"))
+            with mock.patch.object(make_corpus.subprocess, "run", side_effect=FileNotFoundError("git")):
+                self.assertTrue(make_corpus.inside_repo(os.path.join(d, "repo", "a", "b")))
+                self.assertFalse(make_corpus.inside_repo(os.path.join(d, "plain", "out")))
+
+
+class RawPdfTest(unittest.TestCase):
+    def test_xref_offsets_point_at_their_objects(self):
+        w = rawpdf.Writer()
+        pages = w.reserve()
+        content = w.add_stream(b"0 0 1 rg 10 10 50 50 re f")
+        page = w.add({"Type": rawpdf.Name("Page"), "Parent": pages, "MediaBox": [0, 0, 100, 100],
+                      "Contents": content})
+        w.add({"Type": rawpdf.Name("Pages"), "Kids": [page], "Count": 1}, ref=pages)
+        root = w.add({"Type": rawpdf.Name("Catalog"), "Pages": pages})
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "t.pdf")
+            w.write(path, root)
+            with open(path, "rb") as f:
+                data = f.read()
+        start = int(re.search(rb"startxref\n(\d+)\n%%EOF\n\Z", data).group(1))
+        self.assertTrue(data[start:].startswith(b"xref\n0 5\n"))
+        entries = data[start:].split(b"\n")[3:7]
+        for i, line in enumerate(entries, 1):
+            off = int(line[:10])
+            self.assertTrue(data[off:].startswith(b"%d 0 obj\n" % i), i)
+        self.assertIn(b"/Size 5 /Root 4 0 R", data)
+
+    def test_serialise_values_and_unwritten_reservation(self):
+        self.assertEqual(rawpdf.serialise({"A": [1, 2.5, True, None, rawpdf.Name("N"), "a(b)"]}),
+                         "<</A [1 2.5 true null /N (a\\(b\\))]>>")
+        w = rawpdf.Writer()
+        w.reserve()
+        with self.assertRaises(ValueError):
+            w.write(os.devnull, rawpdf.Ref(1))
+
+
+if __name__ == "__main__":
+    unittest.main()
