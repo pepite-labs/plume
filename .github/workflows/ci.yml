@@ -1,5 +1,5 @@
 ---
-# Plume CI: the corpus generator tests (Linux), then on macOS 26 (Apple silicon) the pinned qpdf xcframework,
+# Plume CI: the corpus generator tests (Linux), then on macOS 15 (Apple silicon, Xcode 26) the pinned qpdf xcframework,
 # the SwiftPM engine tests on the generated corpus, the XCUITest (accessibility audit, screenshots) and an ad-hoc
 # signed Release app. Only GitHub-owned actions, pinned by full commit SHA; no secrets.
 name: ci
@@ -18,7 +18,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  XCODE_VERSION: "26.6"
+  # macos-15 arm64 (Xcode 26.3, Swift 6.2): the macos-26 arm64 pool had no capacity on 2026-12-22.
+  XCODE_VERSION: "26.3"
   # The corpus wheels in tools/corpus/requirements.txt are pinned for CPython 3.12 only.
   PYTHON_VERSION: "3.12"
   XCODEGEN_VERSION: "2.49.1"
@@ -51,7 +52,7 @@ jobs:
   macos:
     name: Build and test (macOS arm64)
     needs: python
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
