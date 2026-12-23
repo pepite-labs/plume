@@ -1,0 +1,33 @@
+---
+# Native Apple-silicon run of the macOS build (macos-26, Xcode 26.6), non-blocking: GitHub's arm64 runners are short
+# of capacity, so this workflow is separate from ci.yml (whose result depends only on the Python and Intel jobs) and
+# its job may fail without failing anything. It runs the same steps as the Intel job, with arm64 tests.
+# Only GitHub-owned actions, pinned by full commit SHA; no secrets.
+name: ci-arm64
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-arm64:
+    name: macOS arm64
+    uses: ./.github/workflows/macos-build.yml
+    with:
+      label: arm64 (native, non-blocking)
+      runner: macos-26
+      xcode-version: "26.6"
+      qpdf-archs: arm64
+      test-arch: arm64
+      non-blocking: true
+      timeout: 60
+      artifact-suffix: -native-arm64

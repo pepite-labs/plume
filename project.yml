@@ -13,7 +13,6 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    ARCHS: arm64
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
@@ -23,6 +22,11 @@ settings:
     SWIFT_EMIT_LOC_STRINGS: "YES"
     ENABLE_USER_SCRIPT_SANDBOXING: "YES"
     DEAD_CODE_STRIPPING: "YES"
+  configs:
+    # Debug and test builds use the native architecture of the Mac (ONLY_ACTIVE_ARCH, the Debug default), so that CI
+    # can test on an Intel runner. The app ships for Apple silicon only (product decision P2).
+    Release:
+      ARCHS: arm64
 
 packages:
   PlumeEngine:

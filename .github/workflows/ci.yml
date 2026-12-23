@@ -1,7 +1,10 @@
 ---
-# Plume CI: the corpus generator tests (Linux), then on macOS 15 (Apple silicon, Xcode 26) the pinned qpdf xcframework,
-# the SwiftPM engine tests on the generated corpus, the XCUITest (accessibility audit, screenshots) and an ad-hoc
-# signed Release app. Only GitHub-owned actions, pinned by full commit SHA; no secrets.
+# Plume CI (hybrid build while GitHub's macOS arm64 runners are short of capacity): the corpus generator tests
+# (Linux), then the blocking macOS job on an Intel runner (macos-26-intel, Xcode 26.6). That job builds the pinned
+# qpdf xcframework for arm64 and x86_64, runs the SwiftPM engine tests and the XCUITest natively in x86_64, and
+# cross-compiles the ad-hoc signed Release app for arm64 only (product decision P2). The native arm64 run is a
+# separate, non-blocking workflow (ci-arm64.yml), so that it never holds this one while it waits for a machine.
+# Only GitHub-owned actions, pinned by full commit SHA; no secrets.
 name: ci
 
 on:
@@ -18,14 +21,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # macos-15 arm64 (Xcode 26.3, Swift 6.2): the macos-26 arm64 pool had no capacity on 2026-12-22.
-  XCODE_VERSION: "26.3"
   # The corpus wheels in tools/corpus/requirements.txt are pinned for CPython 3.12 only.
   PYTHON_VERSION: "3.12"
-  XCODEGEN_VERSION: "2.49.1"
-  XCODEGEN_SHA256: "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b"
-  HOMEBREW_NO_AUTO_UPDATE: "1"
-  HOMEBREW_NO_INSTALL_CLEANUP: "1"
 
 jobs:
   python:
@@ -49,149 +46,14 @@ jobs:
       - name: Corpus generator tests
         run: python -I -m unittest discover -s tools/corpus/tests -v
 
-  macos:
-    name: Build and test (macOS arm64)
+  macos-intel:
+    name: macOS Intel
     needs: python
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Select Xcode
-        run: |
-          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
-          xcodebuild -version
-          swift --version
-          sw_vers
-          uname -m
-          cmake --version
-
-      - name: Restore the qpdf xcframework
-        id: cqpdf
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: Engine/Vendor
-          key: >-
-            cqpdf-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-${{
-            hashFiles('tools/qpdf/build-qpdf.sh', 'tools/qpdf/versions.env') }}
-
-      - name: Build qpdf and libjpeg-turbo (static arm64 xcframework)
-        if: steps.cqpdf.outputs.cache-hit != 'true'
-        run: bash tools/qpdf/build-qpdf.sh "$RUNNER_TEMP/qpdf"
-
-      # Saved right after the build, so that a later failing step does not lose it.
-      - name: Save the qpdf xcframework
-        if: steps.cqpdf.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: Engine/Vendor
-          key: ${{ steps.cqpdf.outputs.cache-primary-key }}
-
-      - name: Licence texts match the pinned archives
-        run: |
-          cat Engine/Vendor/VERSIONS.txt
-          diff -r licenses/qpdf Engine/Vendor/licenses/qpdf
-          diff -r licenses/libjpeg-turbo Engine/Vendor/licenses/libjpeg-turbo
-
-      - name: Generate the Xcode project (XcodeGen, checksum verified)
-        run: |
-          zip="$RUNNER_TEMP/xcodegen.zip"
-          url="https://github.com/yonaskolb/XcodeGen/releases/download"
-          curl -fsSL --retry 3 -o "$zip" "$url/${XCODEGEN_VERSION}/xcodegen.zip"
-          echo "${XCODEGEN_SHA256}  $zip" | shasum -a 256 -c -
-          unzip -q -o "$zip" -d "$RUNNER_TEMP"
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec project.yml
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Generate the test corpus
-        run: |
-          python -m pip install --require-hashes --only-binary :all: \
-            -r tools/corpus/requirements.txt
-          python -I tools/corpus/make_corpus.py --out "$RUNNER_TEMP/corpus"
-          ls -l "$RUNNER_TEMP/corpus"
-
-      - name: Engine tests (SwiftPM)
-        env:
-          PLUME_CORPUS_DIR: ${{ runner.temp }}/corpus
-          PLUME_REQUIRE_CORPUS: "1"
-        run: swift test --package-path Engine
-
-      - name: Allow UI automation without a prompt
-        run: sudo automationmodetool enable-automationmode-without-authentication || true
-
-      - name: UI tests (XCUITest, accessibility audit, screenshots)
-        env:
-          # xcodebuild passes TEST_RUNNER_<name> to the test runner as <name>. The runner may be sandboxed: the
-          # input file is prepared here, and the test only launches the app on it and checks the result.
-          TEST_RUNNER_PLUME_UITEST_DIR: ${{ runner.temp }}/uitest
-          TEST_RUNNER_PLUME_CORPUS_DIR: ${{ runner.temp }}/corpus
-          TEST_RUNNER_PLUME_REQUIRE_CORPUS: "1"
-        run: |
-          rm -rf "$RUNNER_TEMP/uitest"
-          mkdir -p "$RUNNER_TEMP/uitest"
-          cp "$RUNNER_TEMP/corpus/phone-photos.pdf" "$RUNNER_TEMP/uitest/"
-          xcodebuild test -project Plume.xcodeproj -scheme Plume -configuration Debug \
-            -destination 'platform=macOS,arch=arm64' \
-            -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
-            CODE_SIGN_IDENTITY=-
-
-      - name: Export the UI test screenshots
-        if: always()
-        run: |
-          mkdir -p "$RUNNER_TEMP/screens"
-          if [ -d "$RUNNER_TEMP/ui.xcresult" ]; then
-            xcrun xcresulttool export attachments \
-              --path "$RUNNER_TEMP/ui.xcresult" --output-path "$RUNNER_TEMP/screens"
-          fi
-          ls -l "$RUNNER_TEMP/screens"
-
-      - name: Build the ad-hoc signed Release app
-        run: |
-          xcodebuild build -project Plume.xcodeproj -scheme Plume -configuration Release \
-            -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=-
-          app="$RUNNER_TEMP/dd/Build/Products/Release/Plume.app"
-          lipo -archs "$app/Contents/MacOS/Plume"
-          codesign -dv "$app"
-          # The licences ship inside the app.
-          res="$app/Contents/Resources"
-          for f in THIRD-PARTY-NOTICES.txt COPYING \
-                   licenses/qpdf/LICENSE.txt licenses/qpdf/NOTICE.md \
-                   licenses/libjpeg-turbo/LICENSE.md licenses/libjpeg-turbo/README.ijg; do
-            cmp "$f" "$res/$f"
-          done
-          mkdir -p "$RUNNER_TEMP/dist"
-          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/dist/Plume-M0-adhoc-arm64.zip"
-          cd "$RUNNER_TEMP/dist"
-          shasum -a 256 Plume-M0-adhoc-arm64.zip | tee Plume-M0-adhoc-arm64.zip.sha256
-
-      - name: Upload the UI test screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: ui-screenshots
-          path: ${{ runner.temp }}/screens
-          retention-days: 14
-          if-no-files-found: warn
-
-      - name: Upload the UI test result bundle
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: ui-xcresult
-          path: ${{ runner.temp }}/ui.xcresult
-          retention-days: 7
-          if-no-files-found: ignore
-
-      - name: Upload the ad-hoc app
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: Plume-M0-adhoc
-          path: ${{ runner.temp }}/dist
-          retention-days: 7
-          if-no-files-found: error
+    uses: ./.github/workflows/macos-build.yml
+    with:
+      label: intel (x86_64 tests, arm64 app)
+      runner: macos-26-intel
+      xcode-version: "26.6"
+      qpdf-archs: arm64-x86_64
+      test-arch: x86_64
+      timeout: 75
