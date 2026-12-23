@@ -612,6 +612,23 @@
         }
       }
     },
+    "Compression in progress — quit anyway?" : {
+      "comment" : "Title of the alert shown when the user quits Plume while files are waiting or being compressed.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compression en cours — quitter quand même ?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bezig met comprimeren — toch stoppen?"
+          }
+        }
+      }
+    },
     "Could not reach %@ without too much quality loss; the smallest acceptable result is %@. Nothing was saved." : {
       "comment" : "Status line in « Fit under N MB » mode when even the strongest acceptable setting does not fit. Arguments: the target size (for example « 10 MB »), the smallest size Plume reached above its quality floor.",
       "localizations" : {
@@ -867,6 +884,23 @@
         }
       }
     },
+    "Quit" : {
+      "comment" : "Button of the quit alert that cancels the queue and quits Plume.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
     "Screen" : {
       "comment" : "Quality preset (default): for reading on screen.",
       "localizations" : {
@@ -965,6 +999,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Doelgrootte:"
+          }
+        }
+      }
+    },
+    "The file being compressed and the files waiting will be cancelled; nothing will be saved for them." : {
+      "comment" : "Text of the alert shown when the user quits Plume while files are waiting or being compressed.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le fichier en cours de compression et les fichiers en attente seront annulés ; rien ne sera enregistré pour eux."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het bestand dat nu wordt gecomprimeerd en de wachtende bestanden worden geannuleerd; er wordt niets voor opgeslagen."
           }
         }
       }

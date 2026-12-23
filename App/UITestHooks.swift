@@ -59,6 +59,12 @@ enum UITestHooks {
         }
     }
 
+    /// `-PlumeUITestNoQuitConfirmation YES`: quit at once, also while files are waiting or being compressed (no
+    /// « quit anyway? » alert), so that a test that ends early never leaves the app waiting for an answer.
+    static var skipsQuitConfirmation: Bool {
+        arguments.contains("-PlumeUITestNoQuitConfirmation")
+    }
+
     /// `-PlumeUITestResetSettings YES`: forget the last-used mode, so that every test starts from the defaults
     /// (UserDefaults outlive the app between tests).
     static func resetSettingsIfRequested() {

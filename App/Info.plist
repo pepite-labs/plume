@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Partial Info.plist: Xcode merges it with the keys it generates (GENERATE_INFOPLIST_FILE = YES and
+  INFOPLIST_KEY_* in project.yml). Only the keys that have no build setting live here.
+  The Finder entry « Compress with Plume » is a Services entry (product decision P11); its translations are in
+  ServicesMenu.xcstrings (compiled to ServicesMenu.strings). « Open With » and a drop on the Dock icon come from
+  CFBundleDocumentTypes. Both reach AppDelegate / ServiceProvider.
+-->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>fr</string>
+		<string>nl</string>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>PDF document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.adobe.pdf</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Compress with Plume</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>compressFiles</string>
+			<key>NSPortName</key>
+			<string>Plume</string>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>com.adobe.pdf</string>
+			</array>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSIconName</key>
+			<string>AppIcon</string>
+		</dict>
+	</array>
+</dict>
+</plist>

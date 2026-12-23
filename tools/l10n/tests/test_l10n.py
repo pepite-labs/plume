@@ -190,6 +190,56 @@ class CheckStringsTest(Folder):
         root = os.path.dirname(os.path.dirname(TOOLS))
         result = run("check_strings.py", os.path.join(root, "App"))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("3 catalog(s)", result.stdout)    # InfoPlist, Localizable and ServicesMenu
+
+
+class ServicesMenuTest(unittest.TestCase):
+    """The Services entry of App/Info.plist (product decision P11) and its translations in ServicesMenu.xcstrings,
+    which Xcode compiles to the ServicesMenu.strings that macOS reads for the menu."""
+
+    def setUp(self):
+        import plistlib
+        app = os.path.join(os.path.dirname(os.path.dirname(TOOLS)), "App")
+        with open(os.path.join(app, "Info.plist"), "rb") as handle:
+            self.info = plistlib.load(handle)
+        with open(os.path.join(app, "ServicesMenu.xcstrings"), encoding="utf-8") as handle:
+            self.catalog = json.load(handle)
+        with open(os.path.join(app, "InfoPlist.xcstrings"), encoding="utf-8") as handle:
+            self.info_catalog = json.load(handle)
+
+    def test_services_entry(self):
+        services = self.info["NSServices"]
+        self.assertEqual(len(services), 1)
+        entry = services[0]
+        self.assertEqual(entry["NSMenuItem"], {"default": "Compress with Plume"})
+        self.assertEqual(entry["NSMessage"], "compressFiles")
+        self.assertEqual(entry["NSPortName"], "Plume")
+        self.assertEqual(entry["NSSendFileTypes"], ["com.adobe.pdf"])
+        self.assertEqual(entry["NSRequiredContext"], {})     # without it, the entry is never shown
+        self.assertTrue(entry["NSIconName"])
+
+    def test_document_types_and_languages(self):
+        self.assertEqual(self.info["CFBundleDocumentTypes"], [{
+            "CFBundleTypeName": "PDF document", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": ["com.adobe.pdf"]}])
+        self.assertEqual(self.info["CFBundleDevelopmentRegion"], "en")
+        self.assertEqual(self.info["CFBundleLocalizations"], ["en", "fr", "nl"])
+
+    def test_menu_name_translated(self):
+        key = self.info["NSServices"][0]["NSMenuItem"]["default"]
+        self.assertEqual(self.catalog["sourceLanguage"], "en")
+        localizations = self.catalog["strings"][key]["localizations"]
+        values = {language: localizations[language]["stringUnit"]["value"] for language in ("en", "fr", "nl")}
+        self.assertEqual(values, {"en": "Compress with Plume", "fr": "Compresser avec Plume",
+                                  "nl": "Comprimeren met Plume"})
+
+    def test_document_type_name_translated(self):
+        # CFBundleTypeName's value is its key in InfoPlist.strings (compiled from InfoPlist.xcstrings).
+        key = self.info["CFBundleDocumentTypes"][0]["CFBundleTypeName"]
+        self.assertEqual(self.info_catalog["sourceLanguage"], "en")
+        localizations = self.info_catalog["strings"][key]["localizations"]
+        values = {language: localizations[language]["stringUnit"]["value"] for language in ("en", "fr", "nl")}
+        self.assertEqual(values, {"en": "PDF document", "fr": "Document PDF", "nl": "PDF-document"})
 
 
 class CheckDriftTest(Folder):

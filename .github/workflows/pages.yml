@@ -1,0 +1,91 @@
+---
+# The project page on GitHub Pages: https://pepite-labs.github.io/plume/ (English at the root, fr/ and nl/).
+# Run by hand only (workflow_dispatch, from main). It builds site/ with tools/site/build_site.py: the icons are drawn
+# by tools/icon/make_icon.py, and the screenshots come from the ui-screenshots artifact of the latest successful ci
+# run on main (14-day retention: re-run ci on main when it has expired). tools/site/check_site.py checks the result
+# (balanced HTML, every relative link resolves, no http://, no external script, stylesheet or picture, three
+# languages) before anything is uploaded. Deploys only after the owner approves the github-pages environment.
+# Only GitHub-owned actions, pinned by full commit SHA; no secrets (the job's own token, read-only for the repository).
+name: pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  # The icon wheels (Pillow, tools/corpus/requirements.txt) are pinned for CPython 3.12 only.
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  pages:
+    name: Build and deploy the project page
+    # The site and its screenshots come from main only.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install the pinned Python dependencies (icon)
+        run: >-
+          python -m pip install --require-hashes --only-binary :all:
+          -r tools/corpus/requirements.txt
+
+      # Only runs of main itself (push or dispatch): a pull request's ci run may report main as its branch.
+      - name: Download the UI-test screenshots of the latest successful ci run on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run_id="$(gh run list --workflow ci.yml --branch main --status success --limit 20 \
+            --json databaseId,event \
+            --jq 'map(select(.event=="push" or .event=="workflow_dispatch"))[0].databaseId // empty')"
+          if [ -z "$run_id" ]; then
+            echo "::error::no successful push or dispatch run of ci on main among the last 20:" \
+              "run ci on main (Actions ▸ ci ▸ Run workflow), then this one"
+            exit 1
+          fi
+          echo "ci run: $run_id"
+          screens="$RUNNER_TEMP/screens"
+          rm -rf "$screens"
+          if ! gh run download "$run_id" -n ui-screenshots -D "$screens"; then
+            echo "::error::the ui-screenshots artifact of ci run $run_id is missing or expired (14 days):" \
+              "re-run ci on main (Actions ▸ ci ▸ Run workflow), then this one"
+            exit 1
+          fi
+          ls -l "$screens"
+
+      - name: Build the site
+        run: python -I tools/site/build_site.py --screens "$RUNNER_TEMP/screens" --out "$RUNNER_TEMP/site"
+
+      - name: Check the site
+        run: python -I tools/site/check_site.py "$RUNNER_TEMP/site"
+
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
+        with:
+          path: ${{ runner.temp }}/site
+
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

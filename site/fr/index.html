@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plume — alléger vos fichiers PDF sur Mac</title>
+  <meta name="description" content="Plume est une app libre et gratuite pour Mac qui allège les PDF de scans et de photos, entièrement hors ligne.">
+  <link rel="alternate" hreflang="en" href="../">
+  <link rel="alternate" hreflang="fr" href="./">
+  <link rel="alternate" hreflang="nl" href="../nl/">
+  <link rel="alternate" hreflang="x-default" href="../">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../favicon.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+</head>
+<body>
+  <a class="skip" href="#main">Aller au contenu</a>
+  <header class="site">
+    <img src="../icon.svg" alt="" width="72" height="72">
+    <div>
+      <h1>Plume</h1>
+      <p>Alléger vos fichiers PDF sur Mac</p>
+    </div>
+    <nav class="languages" aria-label="Langue">
+      <ul>
+        <li><a href="../" hreflang="en" lang="en">English</a></li>
+        <li><a href="./" hreflang="fr" lang="fr" aria-current="page">Français</a></li>
+        <li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <p>Plume est une petite app pour Mac, libre et gratuite, qui allège les fichiers PDF. Elle s’adresse aux PDF
+      remplis de scans, de photos prises au téléphone et d’images en haute résolution, que l’on lit à l’écran ou que
+      l’on envoie par e-mail.</p>
+
+    <figure>
+      <img src="../screenshot-fr.png" alt="La fenêtre de Plume : un fichier PDF compressé, avec son résultat, et le
+        choix du mode de compression.">
+      <figcaption>Un PDF compressé dans la fenêtre de Plume.</figcaption>
+    </figure>
+
+    <h2>Ce que fait Plume</h2>
+    <ul>
+      <li><strong>Réduire les images, garder le reste.</strong> Les images du PDF sont ramenées à une résolution qui
+        reste nette à l’écran, puis enregistrées à nouveau en JPEG ; le texte, les dessins, les liens et les
+        formulaires restent tels quels.</li>
+      <li><strong>Jamais plus lourd, jamais écrasé.</strong> Le résultat est enregistré à côté de l’original sous le
+        nom <code>nom (compressé).pdf</code> ; l’original n’est jamais modifié. Si le gain est trop faible, rien n’est
+        enregistré et Plume indique que le fichier est déjà optimisé.</li>
+      <li><strong>Des modes simples.</strong> <em>Écran</em> (par défaut), <em>E-mail</em> (fichiers plus petits),
+        <em>Haute qualité</em> (compression plus légère) et <em>Moins de…</em> 10, 20, 25 Mo ou la taille de votre choix.</li>
+      <li><strong>Des messages clairs.</strong> Les fichiers protégés par mot de passe, restreints par leur auteur,
+        signés numériquement ou illisibles sont laissés tels quels, avec la raison.</li>
+      <li><strong>En français, en anglais et en néerlandais</strong>, selon la langue de votre Mac.</li>
+    </ul>
+
+    <h2 id="telechargement">Téléchargement</h2>
+    <div class="download">
+      <p><a class="button" href="https://github.com/pepite-labs/plume/releases/latest">Télécharger Plume</a></p>
+      <p class="note">La première version de test arrive bientôt : tant qu’elle n’est pas publiée, ce lien ne propose
+        encore rien à télécharger.</p>
+      <p>Le téléchargement est une image disque, <code>Plume-0.1.0-arm64.dmg</code>, accompagnée de sa somme de
+        contrôle SHA-256 dans <code>Plume-0.1.0-arm64.dmg.sha256</code>.</p>
+    </div>
+
+    <h2 id="verification">Vérifier le téléchargement (SHA-256)</h2>
+    <p>La somme de contrôle SHA-256 est une empreinte du fichier. Si l’empreinte du fichier téléchargé est celle qui
+      est publiée à côté, le fichier est arrivé complet et intact.</p>
+    <p>Téléchargez les deux fichiers dans le même dossier, ouvrez Terminal (appuyez sur ⌘-espace, tapez Terminal, puis
+      appuyez sur Retour) et tapez :</p>
+    <pre tabindex="0"><code>cd ~/Downloads
+shasum -a 256 -c Plume-0.1.0-arm64.dmg.sha256</code></pre>
+    <p>Terminal répond <code>Plume-0.1.0-arm64.dmg: OK</code>. Toute autre réponse signifie que le fichier est
+      endommagé : ne l’ouvrez pas et téléchargez-le à nouveau. Vous pouvez aussi taper
+      <code>shasum -a 256 Plume-0.1.0-arm64.dmg</code> et comparer le long nombre affiché avec celui du fichier
+      <code>.sha256</code>.</p>
+
+    <h2 id="installation">Installation et première ouverture</h2>
+    <p>Cette version de test n’est pas signée par Apple : la première fois, macOS la bloque. Il suffit de l’autoriser
+      une fois, comme l’explique le guide d’Apple
+      <a href="https://support.apple.com/fr-fr/guide/mac-help/mh40616/mac">Ouvrir une app Mac provenant d’un
+        développeur inconnu</a>.</p>
+    <ol>
+      <li>Ouvrez l’image disque et faites glisser Plume sur le dossier Applications.</li>
+      <li>Ouvrez Plume depuis le dossier Applications. macOS indique qu’il ne peut pas l’ouvrir : cliquez sur Terminé
+        — et non sur Placer dans la corbeille.</li>
+      <li>Choisissez le menu Pomme ▸ Réglages Système ▸ Confidentialité et sécurité, puis faites défiler jusqu’à
+        Sécurité.</li>
+      <li>Cliquez sur Ouvrir quand même, à côté du message qui concerne Plume. Le bouton reste affiché environ une
+        heure après la tentative d’ouverture.</li>
+      <li>Confirmez avec votre mot de passe de session (ou Touch ID) ; si macOS le demande à nouveau, cliquez sur
+        Ouvrir quand même. Plume s’ouvre ensuite comme toute autre app.</li>
+    </ol>
+
+    <h2 id="finder">Dans le Finder</h2>
+    <p>Sélectionnez un ou plusieurs fichiers PDF dans le Finder, puis choisissez <strong>Compresser avec
+      Plume</strong>. Selon la version de macOS, cette commande se trouve dans le menu du clic droit, sous
+      <strong>Actions rapides</strong> ou <strong>Services</strong>, ou dans le menu Finder ▸ <strong>Services</strong>.
+      Plume s’ouvre et compresse les fichiers avec le dernier mode choisi dans sa fenêtre.</p>
+    <p>Si la commande n’apparaît pas, placez Plume dans le dossier Applications et ouvrez-la une fois, puis, dans
+      Réglages Système ▸ Clavier ▸ Raccourcis clavier… ▸ Services ▸ Fichiers et dossiers, cochez <strong>Compresser
+      avec Plume</strong>. Plume accepte aussi les PDF envoyés par Ouvrir avec ▸ Plume et ceux que l’on dépose sur
+      son icône dans le Dock.</p>
+
+    <h2 id="configuration">Configuration requise</h2>
+    <p>macOS 14 Sonoma ou version ultérieure, sur un Mac à puce Apple (M1 ou plus récent).</p>
+
+    <h2 id="confidentialite">Confidentialité</h2>
+    <p>Plume ne contient aucun code réseau : il ne se connecte jamais à Internet, n’envoie aucune télémétrie et ne
+      vérifie jamais les mises à jour. Vos fichiers ne quittent jamais votre Mac. Les nouvelles versions se
+      téléchargent à la main depuis cette page.</p>
+
+    <h2 id="licence">Licence et code source</h2>
+    <p>Plume est un logiciel libre, sous licence publique générale GNU, version 3 ou ultérieure (GPL-3.0-or-later).
+      Son code source, les licences des composants qu’il utilise et la façon dont il est construit se trouvent sur
+      <a href="https://github.com/pepite-labs/plume">github.com/pepite-labs/plume</a>.</p>
+  </main>
+
+  <footer>
+    <p>© 2026 The Plume authors · GPL-3.0-or-later · Développé avec l’aide de Claude (Anthropic).</p>
+  </footer>
+</body>
+</html>

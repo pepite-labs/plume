@@ -23,8 +23,8 @@ nonisolated enum ModeChoice: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// The last-used mode, kept in the app's own UserDefaults (local only: product decision P8). The views use these
-/// keys with `@AppStorage`; `stored(in:)` gives the same mode to code outside the views (the UI-test hook today, the
-/// Services entry and « Open With » later).
+/// keys with `@AppStorage`; `stored(in:)` gives the same mode to code outside the views (the Services entry,
+/// « Open With », a drop on the Dock icon and the UI-test hook).
 nonisolated enum ModeSettings {
     static let choiceKey = "mode"
     static let megabytesKey = "targetMegabytes"

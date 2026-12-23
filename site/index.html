@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plume — make PDF files lighter on your Mac</title>
+  <meta name="description" content="Plume is a free, open-source Mac app that makes PDF files of scans and photos lighter, fully offline.">
+  <link rel="alternate" hreflang="en" href="./">
+  <link rel="alternate" hreflang="fr" href="fr/">
+  <link rel="alternate" hreflang="nl" href="nl/">
+  <link rel="alternate" hreflang="x-default" href="./">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+  <header class="site">
+    <img src="icon.svg" alt="" width="72" height="72">
+    <div>
+      <h1>Plume</h1>
+      <p>Make PDF files lighter on your Mac</p>
+    </div>
+    <nav class="languages" aria-label="Language">
+      <ul>
+        <li><a href="./" hreflang="en" lang="en" aria-current="page">English</a></li>
+        <li><a href="fr/" hreflang="fr" lang="fr">Français</a></li>
+        <li><a href="nl/" hreflang="nl" lang="nl">Nederlands</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <p>Plume is a small, free and open-source app for the Mac that makes PDF files lighter. It is meant for PDFs full of
+      scans, phone photos and high-resolution pictures that are read on screen or sent by e-mail.</p>
+
+    <figure>
+      <img src="screenshot.png" alt="The Plume window: a list of PDF files, each with its result, and the choice of
+        compression mode.">
+      <figcaption>PDF files in Plume’s window, each with its result.</figcaption>
+    </figure>
+
+    <h2>What Plume does</h2>
+    <ul>
+      <li><strong>Shrinks the pictures, keeps the rest.</strong> The images inside the PDF are scaled down to a
+        resolution that looks sharp on screen and saved again as JPEG; text, drawings, links and forms stay as they
+        are.</li>
+      <li><strong>Never larger, never overwritten.</strong> The result is saved next to the original as
+        <code>name (compressed).pdf</code>; the original is never changed. If the saving would be very small, nothing
+        is saved and Plume says the file is already optimised.</li>
+      <li><strong>Simple modes.</strong> <em>Screen</em> (the default), <em>E-mail</em> (smaller files), <em>High
+        quality</em> (lighter compression), and <em>Fit under…</em> 10, 20, 25 MB or a size of your choice.</li>
+      <li><strong>Clear messages.</strong> Files that need a password, are restricted by their author, are digitally
+        signed or cannot be read are left alone, with the reason.</li>
+      <li><strong>English, French and Dutch</strong>, following the language of your Mac.</li>
+    </ul>
+
+    <h2 id="download">Download</h2>
+    <div class="download">
+      <p><a class="button" href="https://github.com/pepite-labs/plume/releases/latest">Download Plume</a></p>
+      <p class="note">The first test build is coming soon: until it is published, this link shows no download yet.</p>
+      <p>The download is a disk image, <code>Plume-0.1.0-arm64.dmg</code>, with its SHA-256 checksum in
+        <code>Plume-0.1.0-arm64.dmg.sha256</code>.</p>
+    </div>
+
+    <h2 id="checksum">Check the download (SHA-256)</h2>
+    <p>The SHA-256 checksum is a fingerprint of the file. If the fingerprint of the file you downloaded is the one
+      published next to it, the file arrived complete and unchanged.</p>
+    <p>Download both files into the same folder, open Terminal (press ⌘-Space, type Terminal, then press Return) and
+      type:</p>
+    <pre tabindex="0"><code>cd ~/Downloads
+shasum -a 256 -c Plume-0.1.0-arm64.dmg.sha256</code></pre>
+    <p>Terminal answers <code>Plume-0.1.0-arm64.dmg: OK</code>. Any other answer means the file is damaged: do not
+      open it, download it again. You can also type <code>shasum -a 256 Plume-0.1.0-arm64.dmg</code> and compare the
+      long number it prints with the one in the <code>.sha256</code> file.</p>
+
+    <h2 id="install">Install and first opening</h2>
+    <p>This test build is not signed by Apple, so macOS blocks it the first time. You only need to allow it once, as
+      described in Apple’s guide
+      <a href="https://support.apple.com/guide/mac-help/mh40616/mac">Open a Mac app from an unknown developer</a>.</p>
+    <ol>
+      <li>Open the disk image and drag Plume onto the Applications folder.</li>
+      <li>Open Plume from the Applications folder. macOS says that it cannot open it: click Done — not Move to
+        Trash.</li>
+      <li>Choose Apple menu ▸ System Settings ▸ Privacy &amp; Security, then scroll down to Security.</li>
+      <li>Click Open Anyway next to the message about Plume. The button is there for about an hour after you tried to
+        open the app.</li>
+      <li>Confirm with your login password (or Touch ID); if macOS asks again, click Open Anyway. From then on, Plume
+        opens like any other app.</li>
+    </ol>
+
+    <h2 id="finder">In the Finder</h2>
+    <p>Select one or more PDF files in the Finder, then choose <strong>Compress with Plume</strong>. Depending on the
+      version of macOS, the entry is in the right-click menu under <strong>Quick Actions</strong> or
+      <strong>Services</strong>, or in the Finder menu ▸ <strong>Services</strong>. Plume opens and compresses the
+      files with the mode last chosen in its window.</p>
+    <p>If the entry is missing, move Plume to the Applications folder and open it once, then check System Settings ▸
+      Keyboard ▸ Keyboard Shortcuts… ▸ Services ▸ Files and Folders and tick <strong>Compress with Plume</strong>. Plume also takes
+      PDFs from Open With ▸ Plume and from a drop on its Dock icon.</p>
+
+    <h2 id="requirements">Requirements</h2>
+    <p>macOS 14 Sonoma or later, on a Mac with Apple silicon (M1 or later).</p>
+
+    <h2 id="privacy">Privacy</h2>
+    <p>Plume contains no network code: it never connects to the internet, sends no telemetry and never checks for
+      updates. Your files never leave your Mac. New versions are downloaded by hand from this page.</p>
+
+    <h2 id="licence">Licence and source code</h2>
+    <p>Plume is free software, under the GNU General Public License, version 3 or later (GPL-3.0-or-later). Its source
+      code, the licences of the components it uses and the way it is built are on
+      <a href="https://github.com/pepite-labs/plume">github.com/pepite-labs/plume</a>.</p>
+  </main>
+
+  <footer>
+    <p>© 2026 The Plume authors · GPL-3.0-or-later · Developed with the help of Claude (Anthropic).</p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,30 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Compress with Plume" : {
+      "comment" : "The Finder's Services / Quick Actions entry (NSServices NSMenuItem in App/Info.plist). Compiled to ServicesMenu.strings, which macOS reads for the menu.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compress with Plume"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compresser avec Plume"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprimeren met Plume"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -4,7 +4,7 @@ import XCTest
 /// (product decision P7). Elements are found by accessibility identifier, never by their text. CI copies the corpus
 /// files they use into a folder passed as TEST_RUNNER_PLUME_UITEST_DIR (xcodebuild strips the prefix), also passes the
 /// corpus folder as TEST_RUNNER_PLUME_CORPUS_DIR, and sets TEST_RUNNER_PLUME_REQUIRE_CORPUS, which turns a missing
-/// corpus into a failure. Each test has its own subfolder (`queue`, `cancel`, `fr`, `nl`). The test runner may be
+/// corpus into a failure. Each test has its own subfolder (`queue`, `cancel`, `quit`, `fr`, `nl`). The test runner may be
 /// sandboxed with read-only access: it only launches the app on those files and checks the results with fileExists;
 /// the app itself removes the outputs of an earlier test or attempt (`-PlumeUITestRemoveOutputs`).
 ///
@@ -20,9 +20,11 @@ import XCTest
 ///
 /// The Intel CI job retries a failing test once: every launch asks the app to remove earlier outputs first.
 final class PlumeUITests: XCTestCase {
-    /// The default mode (the last-used mode outlives the app between tests), and no output left by an earlier test or
-    /// attempt next to the files given with -PlumeUITestOpen.
-    private static let baseArguments = ["-PlumeUITestResetSettings", "YES", "-PlumeUITestRemoveOutputs", "YES"]
+    /// The default mode (the last-used mode outlives the app between tests), no output left by an earlier test or
+    /// attempt next to the files given with -PlumeUITestOpen, and no « quit anyway? » alert when a test ends while
+    /// the queue runs (XCTest quits the app between tests).
+    private static let baseArguments = ["-PlumeUITestResetSettings", "YES", "-PlumeUITestRemoveOutputs", "YES",
+                                        "-PlumeUITestNoQuitConfirmation", "YES"]
 
     /// The app language and the formats' locale of a launch.
     private struct Language {
@@ -36,13 +38,15 @@ final class PlumeUITests: XCTestCase {
         var arguments: [String] { ["-AppleLanguages", "(\(code))", "-AppleLocale", locale] }
     }
 
-    /// The width of the main window's content at its minimum size (560 pt, ContentView padding 20 pt each side).
-    private static let minimumContentWidth: CGFloat = 560 - 2 * 20
+    /// The width of the main window's content at its minimum size (600 pt, ContentView padding 20 pt each side).
+    private static let minimumContentWidth: CGFloat = 600 - 2 * 20
 
     /// The files of `testQueue`: one compressed, one already optimised, two refused.
     private static let queueFiles = ["phone-photos.pdf", "already-optimised.pdf", "encrypted.pdf", "signed.pdf"]
     /// The files of `testCancel` (never compressed: the test cancels before the first one finishes).
     private static let cancelFiles = ["mixed-text-photos.pdf", "scan-colour-300dpi.pdf", "scan-grey-300dpi.pdf"]
+    /// The file of `testQuitConfirmation` (never compressed: the test quits while it waits).
+    private static let quitFiles = ["phone-photos.pdf"]
 
     private struct CorpusMissing: Error, CustomStringConvertible {
         var description: String { "PLUME_REQUIRE_CORPUS is set but neither PLUME_UITEST_DIR nor PLUME_CORPUS_DIR is" }
@@ -54,8 +58,12 @@ final class PlumeUITests: XCTestCase {
     /// machines.
     @MainActor
     private func launch(_ app: XCUIApplication, language: Language = .english,
-                        arguments: [String] = []) -> XCUIElement {
-        app.launchArguments = language.arguments + Self.baseArguments + arguments
+                        arguments: [String] = [], quitConfirmation: Bool = false) -> XCUIElement {
+        var base = Self.baseArguments
+        if quitConfirmation, let flag = base.firstIndex(of: "-PlumeUITestNoQuitConfirmation") {
+            base.removeSubrange(flag...base.index(after: flag))
+        }
+        app.launchArguments = language.arguments + base + arguments
         app.launch()
         app.activate()
         let window = app.windows.firstMatch
@@ -196,7 +204,7 @@ final class PlumeUITests: XCTestCase {
     }
 
     /// The Open… button and the segmented mode picker sit on one row; neither stretches, so their width does not
-    /// depend on the window's. That row must fit in the content width of the smallest window (560 pt), also with the
+    /// depend on the window's. That row must fit in the content width of the smallest window (600 pt), also with the
     /// longer French and Dutch labels.
     @MainActor
     private func checkModeRowFitsMinimumWidth(in window: XCUIElement) {
@@ -307,6 +315,62 @@ final class PlumeUITests: XCTestCase {
         XCTAssertEqual(outputs(in: folder), [], "no « (compressed) » file")
     }
 
+    /// Quitting while a file is being compressed asks first: ⌘Q shows the alert, Cancel keeps the app running, then
+    /// ⌘Q and Quit end it within 10 s (the queue is cancelled; nothing is saved). The file is delayed by 120 s, so
+    /// the queue is still running throughout.
+    @MainActor
+    func testQuitConfirmation() throws {
+        continueAfterFailure = false
+        let folder = try uiTestFolder("quit", with: Self.quitFiles)
+
+        let app = XCUIApplication()
+        let window = launch(app, arguments: Self.openArguments(Self.quitFiles, in: folder)
+                                + ["-PlumeUITestDelay", "120"], quitConfirmation: true)
+        XCTAssertTrue(window.buttons["cancelButton"].waitForExistence(timeout: 30), "Cancel button: queue running")
+
+        // First ⌘Q: the alert, then Cancel.
+        app.typeKey("q", modifierFlags: .command)
+        var alert = try quitAlert(of: app, window: window)
+        alert.buttons["Cancel"].click()
+        XCTAssertTrue(waitUntil(timeout: 10) { !alert.exists }, "the alert closes after Cancel")
+        XCTAssertNotEqual(app.state, .notRunning, "Plume still runs after Cancel")
+        XCTAssertTrue(window.buttons["cancelButton"].exists, "the queue still runs after Cancel")
+
+        // Second ⌘Q: the alert, then Quit.
+        app.typeKey("q", modifierFlags: .command)
+        alert = try quitAlert(of: app, window: window)
+        alert.buttons["Quit"].click()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "Plume quits within 10 s after Quit")
+        XCTAssertEqual(outputs(in: folder), [], "no « (compressed) » file")
+    }
+
+    /// The « quit anyway? » alert: a sheet on the main window, or an alert window when no window is open.
+    @MainActor
+    private func quitAlert(of app: XCUIApplication, window: XCUIElement) throws -> XCUIElement {
+        let sheet = window.sheets.firstMatch
+        let dialog = app.dialogs.firstMatch
+        var found: XCUIElement?
+        _ = waitUntil(timeout: 10) {
+            if sheet.exists { found = sheet } else if dialog.exists { found = dialog }
+            return found != nil
+        }
+        let alert = try XCTUnwrap(found, "the « quit anyway? » alert after ⌘Q")
+        XCTAssertTrue(alert.buttons["Cancel"].exists, "Cancel in the alert")
+        XCTAssertTrue(alert.buttons["Quit"].exists, "Quit in the alert")
+        return alert
+    }
+
+    /// Polls `condition` every 0.25 s until it holds or `timeout` seconds have passed; its last result.
+    @MainActor
+    private func waitUntil(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() {
+            if Date() >= deadline { return false }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        return true
+    }
+
     /// The « Fit under… » mode and its size menu.
     @MainActor
     func testTargetSizeMenu() throws {
@@ -328,10 +392,20 @@ final class PlumeUITests: XCTestCase {
                 item = app.menuItems.matching(byNumber).firstMatch
             }
             XCTAssertTrue(item.waitForExistence(timeout: 10), "menu item \(number) MB")
+            let clicked = "label \(item.label.debugDescription), title \(item.title.debugDescription)"
+            print("testTargetSizeMenu: clicking the menu item for \(number) MB: \(clicked)")
             item.click()
-            // The menu shows the chosen size (its value; its title or label on some systems).
-            let shown = [menu.value as? String ?? "", menu.title, menu.label]
-            XCTAssertTrue(shown.contains { $0.contains(number) }, "menu after choosing \(number) MB: \(shown)")
+            // The menu shows the chosen size (its value; its title or label on some systems). SwiftUI updates the
+            // label asynchronously: re-read it for up to 5 s.
+            var shown: [String] = []
+            let deadline = Date().addingTimeInterval(5)
+            repeat {
+                shown = [menu.value as? String ?? "", menu.title, menu.label]
+                if shown.contains(where: { $0.contains(number) }) { break }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+            } while Date() < deadline
+            XCTAssertTrue(shown.contains { $0.contains(number) },
+                          "menu 5 s after choosing \(number) MB (clicked item: \(clicked)): \(shown)")
         }
 
         attachScreenshot(of: window, named: "target-size")
