@@ -333,6 +333,47 @@ def encrypted(g, path):
             "expected": {p: "encrypted" for p in PRESETS}}
 
 
+def signature_document(path, signed):
+    """A one-page document with a signature field, written by rawpdf.py. ``signed``: the field has a value (a
+    signature dictionary with placeholder bytes, no real certificate) and /SigFlags is 3; otherwise the field is empty
+    (not signed yet) and /SigFlags is 1, which only says that a signature field exists."""
+    W = rawpdf.Writer()
+    font = W.add({"Type": Name("Font"), "Subtype": Name("Type1"), "BaseFont": Name("Helvetica"),
+                  "Encoding": Name("WinAnsiEncoding")})
+    pages_root = W.reserve()
+    page_ref = W.reserve()
+    field_dict = {"Type": Name("Annot"), "Subtype": Name("Widget"), "FT": Name("Sig"), "T": "Signature1",
+                  "Rect": [0, 0, 0, 0], "F": 132, "P": page_ref}
+    if signed:
+        field_dict["V"] = W.add({"Type": Name("Sig"), "Filter": Name("Adobe.PPKLite"),
+                                 "SubFilter": Name("adbe.pkcs7.detached"), "ByteRange": [0, 0, 0, 0],
+                                 "Contents": Raw("<" + "00" * 64 + ">")})
+    field = W.add(field_dict)
+    title = "a signed document" if signed else "an empty signature field"
+    text = "BT /F1 12 Tf 50 780 Td (Plume corpus: %s) Tj ET\n" % title
+    content = W.add_stream(text.encode("latin-1"))
+    W.add({"Type": Name("Page"), "Parent": pages_root, "MediaBox": [0, 0, 595, 842], "Contents": content,
+           "Resources": {"Font": {"F1": font}}, "Annots": [field]}, ref=page_ref)
+    W.add({"Type": Name("Pages"), "Kids": [page_ref], "Count": 1}, ref=pages_root)
+    root = W.add({"Type": Name("Catalog"), "Pages": pages_root,
+                  "AcroForm": {"Fields": [field], "SigFlags": 3 if signed else 1}})
+    W.write(path, root)
+
+
+def signed(g, path):
+    """Signed: Plume refuses it, since rewriting the file would invalidate the signature (P5)."""
+    signature_document(path, signed=True)
+    return {"kind": "signed", "pages": 1, "has_text": True, "images": 0,
+            "expected": {p: "signed" for p in PRESETS}}
+
+
+def unsigned_field(g, path):
+    """An empty signature field with /SigFlags 1: not signed, so it must NOT be refused (any outcome but an error)."""
+    signature_document(path, signed=False)
+    return {"kind": "unsignedField", "pages": 1, "has_text": True, "images": 0,
+            "expected": {p: "any" for p in PRESETS}}
+
+
 def edge_cases(g, path):
     """Written by rawpdf.py: one object per skip rule, a shared image, a Form holding an image, a Form that references
     itself, and a page that inherits its /Resources from the Pages node."""
@@ -447,7 +488,8 @@ def edge_cases(g, path):
 FILES = (("scan-colour-300dpi.pdf", scan_colour), ("scan-grey-300dpi.pdf", scan_grey),
          ("phone-photos.pdf", phone_photos), ("mixed-text-photos.pdf", mixed), ("text-only.pdf", text_only),
          ("vector-only.pdf", vector_only), ("already-optimised.pdf", already_optimised),
-         ("edge-cases.pdf", edge_cases), ("encrypted.pdf", encrypted))
+         ("edge-cases.pdf", edge_cases), ("encrypted.pdf", encrypted), ("signed.pdf", signed),
+         ("unsigned-signature-field.pdf", unsigned_field))
 
 
 def main(argv=None):
@@ -470,7 +512,7 @@ def main(argv=None):
         files[name] = entry
     manifest = {"generator": "tools/corpus/make_corpus.py", "seed": SEED, "small": a.small,
                 "presets": list(PRESETS), "skip_reasons": list(SKIP_REASONS),
-                "outcomes": ["compressed", "alreadyOptimised", "encrypted", "any"],
+                "outcomes": ["compressed", "alreadyOptimised", "encrypted", "signed", "any"],
                 "thresholds_note": "screen_max_ratio = provisional upper bound of bytes_out / bytes_in with the "
                                    "qpdf+ImageIO engine and the Screen preset; full corpus only (small = false)",
                 "python": sys.version.split()[0], "files": files}

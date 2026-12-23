@@ -141,6 +141,8 @@ final class PlumeUITests: XCTestCase {
         let input = folder.appendingPathComponent("phone-photos.pdf")
         let output = folder.appendingPathComponent("phone-photos (compressed).pdf")
         XCTAssertTrue(fileManager.fileExists(atPath: input.path(percentEncoded: false)), "input file")
+        // A retried iteration (-retry-tests-on-failure) finds the first attempt's output: remove it.
+        try? fileManager.removeItem(at: output)
         XCTAssertFalse(fileManager.fileExists(atPath: output.path(percentEncoded: false)), "no earlier output")
 
         let app = XCUIApplication()
@@ -164,15 +166,11 @@ final class PlumeUITests: XCTestCase {
         } else {
             text = resultLine.label
         }
+        // The qpdf + ImageIO engine must compress the phone photos: « Saved as “phone-photos (compressed).pdf” ».
         XCTAssertFalse(text.hasPrefix("Plume could not"), text)
-        if text.contains("Saved as") {
-            XCTAssertTrue(text.contains("compressed"), text)
-            XCTAssertTrue(fileManager.fileExists(atPath: output.path(percentEncoded: false)),
-                          "output next to the input")
-        } else {
-            // M0 stand-in engine (lossless rewrite): photos rarely gain 5 %, and then nothing may be written.
-            XCTAssertFalse(fileManager.fileExists(atPath: output.path(percentEncoded: false)), "nothing saved")
-        }
+        XCTAssertTrue(text.contains("Saved as"), text)
+        XCTAssertTrue(text.contains("compressed"), text)
+        XCTAssertTrue(fileManager.fileExists(atPath: output.path(percentEncoded: false)), "output next to the input")
 
         let screenshot = XCTAttachment(screenshot: window.screenshot())
         screenshot.name = "result"

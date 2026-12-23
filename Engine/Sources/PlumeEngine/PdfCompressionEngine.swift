@@ -17,6 +17,8 @@ public protocol PdfCompressionEngine: Sendable {
 public enum PlumeError: Error, Equatable, Sendable {
     /// The file is encrypted (it needs a password, or it carries encryption that Plume does not remove).
     case encrypted
+    /// The file carries a digital signature: rewriting it would invalidate the signature (product decision P5).
+    case signed
     /// The file could not be read as a PDF.
     case unreadable(String)
     /// The engine failed while processing a readable file.

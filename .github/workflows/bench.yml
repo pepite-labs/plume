@@ -1,0 +1,110 @@
+---
+# Engine comparison (M0, product decision P4): plume-bench runs qpdf+ImageIO (three presets), PDFKit, the lossless
+# qpdf clean-up and Ghostscript (/ebook, /screen) over the generated corpus, and uploads comparison.md and
+# comparison.csv. Measurement only: this workflow ships nothing (no app artifact) and is not a required check; its
+# job may fail without failing anything.
+# Ghostscript (AGPL) comes from Homebrew, unpinned: acceptable only because nothing built here is distributed. It is
+# run as an external command and never linked. The qpdf xcframework cache of ci.yml is restored read-only (same
+# key); this workflow never saves a cache.
+# Only GitHub-owned actions, pinned by full commit SHA; no secrets.
+name: bench
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The corpus wheels in tools/corpus/requirements.txt are pinned for CPython 3.12 only.
+  PYTHON_VERSION: "3.12"
+  XCODE_VERSION: "26.6"
+  # Same architectures as the Intel job of ci.yml, so that its qpdf cache entry is found.
+  QPDF_ARCHS: arm64-x86_64
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  HOMEBREW_NO_ANALYTICS: "1"
+
+jobs:
+  bench:
+    name: Engine comparison (plume-bench, non-blocking)
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+          swift --version
+          sw_vers
+
+      - name: Restore the qpdf xcframework (read-only)
+        id: cqpdf
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: Engine/Vendor
+          key: >-
+            cqpdf-${{ runner.os }}-${{ runner.arch }}-${{ env.QPDF_ARCHS }}-xcode${{ env.XCODE_VERSION }}-${{
+            hashFiles('tools/qpdf/build-qpdf.sh', 'tools/qpdf/versions.env') }}
+
+      - name: Build qpdf and libjpeg-turbo (static xcframework)
+        if: steps.cqpdf.outputs.cache-hit != 'true'
+        run: |
+          IFS=- read -ra archs <<< "$QPDF_ARCHS"
+          bash tools/qpdf/build-qpdf.sh "$RUNNER_TEMP/qpdf" "${archs[@]}"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Generate the test corpus
+        run: |
+          python -m pip install --require-hashes --only-binary :all: \
+            -r tools/corpus/requirements.txt
+          python -I tools/corpus/make_corpus.py --out "$RUNNER_TEMP/corpus"
+          ls -l "$RUNNER_TEMP/corpus"
+
+      # Built before Ghostscript is installed, so that nothing from Homebrew can be picked up by the build.
+      - name: Build plume-bench (release)
+        run: swift build -c release --package-path Engine --product plume-bench
+
+      - name: Install Ghostscript (reference only, unpinned)
+        run: |
+          brew install ghostscript
+          gs --version
+
+      - name: Run plume-bench
+        run: |
+          bench="$(swift build -c release --package-path Engine --show-bin-path)/plume-bench"
+          "$bench" \
+            --corpus "$RUNNER_TEMP/corpus" --out "$RUNNER_TEMP/comparison" --gs "$(command -v gs)"
+          {
+            echo "Xcode: $(xcodebuild -version | tr '\n' ' ')"
+            echo
+            echo "Swift: $(swift --version 2>&1 | head -n 1)"
+            echo
+            cat "$RUNNER_TEMP/comparison/comparison.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the comparison
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: comparison
+          path: |
+            ${{ runner.temp }}/comparison/comparison.md
+            ${{ runner.temp }}/comparison/comparison.csv
+          retention-days: 30
+          if-no-files-found: warn

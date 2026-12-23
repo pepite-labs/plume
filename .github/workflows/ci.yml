@@ -4,6 +4,7 @@
 # qpdf xcframework for arm64 and x86_64, runs the SwiftPM engine tests and the XCUITest natively in x86_64, and
 # cross-compiles the ad-hoc signed Release app for arm64 only (product decision P2). The native arm64 run is a
 # separate, non-blocking workflow (ci-arm64.yml), so that it never holds this one while it waits for a machine.
+# The engine comparison (plume-bench, Ghostscript) is a separate, non-blocking workflow (bench.yml) that ships nothing.
 # Accessibility audit policy: strict on both jobs; on Intel it depends on the iconservicesagent workaround
 # (actions/runner-images#14751) and the UI tests are retried once.
 # Only GitHub-owned actions, pinned by full commit SHA; no secrets.

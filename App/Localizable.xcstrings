@@ -49,6 +49,9 @@
     "the file could not be read as a PDF." : {
       "comment" : "Reason, completes \"Plume could not process <file>: \"."
     },
+    "the file is digitally signed, and compressing it would invalidate the signature." : {
+      "comment" : "Reason, completes \"Plume could not process <file>: \"."
+    },
     "the file is protected by a password or encrypted." : {
       "comment" : "Reason, completes \"Plume could not process <file>: \"."
     },

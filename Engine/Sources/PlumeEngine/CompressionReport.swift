@@ -29,6 +29,19 @@ public enum SkipReason: String, CaseIterable, Codable, Hashable, Sendable {
     case small
     /// Missing or invalid `/Width`, `/Height` or `/BitsPerComponent`.
     case invalid
+
+    // Reasons decided by the engine after the eligibility rules (not in the corpus manifest's SKIP_REASONS).
+
+    /// A JPEG image already at or below the preset's resolution: never re-encoded without downsampling, to avoid
+    /// generation loss.
+    case resolutionOK
+    /// The re-encoded image was not at least 10 % smaller than the original stream: the original is kept.
+    case notSmaller
+    /// The image's `/SMask` has a `/Matte` entry, which requires the mask and the image to keep the same size
+    /// (ISO 32000-1, 11.6.5.3).
+    case smaskMatte
+    /// The image data could not be read or decoded (damaged stream, unexpected length): left as it is.
+    case decodeFailed
 }
 
 /// What an engine did to one file.

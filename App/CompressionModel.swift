@@ -16,8 +16,8 @@ final class CompressionModel {
     var preset: Preset = .default
     private(set) var state: State = .idle
 
-    /// M0: the lossless qpdf stand-in; the qpdf + ImageIO engine replaces it.
-    private let engine: any PdfCompressionEngine = QPDFLosslessEngine()
+    /// The qpdf + ImageIO engine (product decision P4; confirmed or changed by the M0 engine comparison).
+    private let engine: any PdfCompressionEngine = QPDFImageEngine()
 
     var isWorking: Bool {
         if case .working = state { return true }
@@ -75,6 +75,8 @@ final class CompressionModel {
         switch error {
         case .encrypted:
             return String(localized: "the file is protected by a password or encrypted.")
+        case .signed:
+            return String(localized: "the file is digitally signed, and compressing it would invalidate the signature.")
         case .unreadable:
             return String(localized: "the file could not be read as a PDF.")
         case .outputInvalid:
