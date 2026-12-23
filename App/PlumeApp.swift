@@ -2,13 +2,21 @@ import SwiftUI
 
 @main
 struct PlumeApp: App {
-    @State private var model = CompressionModel()
+    /// Owns the compression model (`AppDelegate.model`).
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+    init() {
+        #if DEBUG
+        UITestHooks.resetSettingsIfRequested()
+        #endif
+    }
 
     var body: some Scene {
-        WindowGroup {
-            ContentView(model: model)
-                .frame(minWidth: 480, minHeight: 360)
+        Window("Plume", id: "main") {
+            ContentView(model: appDelegate.model)
+                .frame(minWidth: 560, minHeight: 440)
         }
+        .defaultSize(width: 640, height: 580)
         .windowResizability(.contentMinSize)
     }
 }

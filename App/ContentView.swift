@@ -1,95 +1,152 @@
-import AppKit
 import PlumeEngine
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The main window: a drop area, the queue, the Open… button and the mode picker, and the summary or Cancel.
 struct ContentView: View {
-    @Bindable var model: CompressionModel
+    var model: CompressionModel
+
+    /// The last-used mode (UserDefaults, local only: product decision P8).
+    @AppStorage(ModeSettings.choiceKey) private var choice: ModeChoice = .screen
+    @AppStorage(ModeSettings.megabytesKey) private var targetMegabytes = ModeSettings.defaultMegabytes
+    @AppStorage(ModeSettings.customKey) private var targetIsCustom = false
+
     @State private var isTargeted = false
     @State private var isImporting = false
+    /// The text of the custom size field. Every edit is parsed into `targetMegabytes` at once, so that a size typed
+    /// but not yet confirmed with Return already applies to a drop or Open….
+    @State private var customText = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            DropZoneView(isTargeted: isTargeted) { chooseFile() }
-                .dropDestination(for: URL.self) { urls, _ in
-                    guard let url = urls.first(where: { $0.pathExtension.lowercased() == "pdf" }),
-                          !model.isWorking else { return false }
-                    Task { await model.compress(url) }
-                    return true
-                } isTargeted: { isTargeted = $0 }
+        VStack(alignment: .leading, spacing: 12) {
+            DropZoneView(isTargeted: isTargeted, compact: !model.rows.isEmpty) { chooseFiles() }
+                .frame(height: model.rows.isEmpty ? nil : 56)
+
+            if !model.rows.isEmpty {
+                QueueListView(model: model)
+            }
 
             HStack(spacing: 12) {
-                Button("Open…", action: chooseFile)
+                Button("Open…", action: chooseFiles)
                     .keyboardShortcut("o")
                     .accessibilityIdentifier("openButton")
-                    .disabled(model.isWorking)
 
-                Picker("Quality", selection: $model.preset) {
-                    ForEach(Preset.allCases) { preset in
-                        Text(preset.title).tag(preset)
+                Picker("Compression", selection: $choice) {
+                    ForEach(ModeChoice.allCases) { option in
+                        Text(option.title).tag(option)
                     }
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
                 .fixedSize()
-                .accessibilityIdentifier("presetPicker")
-                .disabled(model.isWorking)
+                .accessibilityIdentifier("modePicker")
+
+                Spacer(minLength: 0)
             }
 
-            HStack(spacing: 8) {
-                if model.isWorking {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel(Text("Compressing…"))
-                }
-                if !model.statusText.isEmpty {
-                    Text(model.statusText)
+            if choice == .fitUnder {
+                targetSizeControls
+            }
+
+            HStack(spacing: 12) {
+                if let summary = model.summaryText {
+                    Text(verbatim: summary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel(Text(verbatim: model.statusText))
-                        .accessibilityIdentifier("resultLine")
+                        .accessibilityLabel(Text(verbatim: summary))
+                        .accessibilityIdentifier("summaryLine")
                 }
                 Spacer(minLength: 0)
-                if let saved = model.savedFile {
-                    Button("Show in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([saved])
-                    }
-                    .accessibilityIdentifier("showInFinderButton")
+                if model.isRunning {
+                    Button("Cancel", role: .cancel) { model.cancelAll() }
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityHint(Text("Stops the file being compressed and the files waiting."))
+                        .accessibilityIdentifier("cancelButton")
                 }
             }
-            .frame(minHeight: 24)
+            .frame(minHeight: 28)
         }
         .padding(20)
+        .contentShape(Rectangle())
+        .dropDestination(for: URL.self) { urls, _ in
+            let pdfs = urls.filter { $0.pathExtension.lowercased() == "pdf" }
+            guard !pdfs.isEmpty else { return false }
+            model.add(pdfs, mode: currentMode)
+            return true
+        } isTargeted: { isTargeted = $0 }
         // The window content is one container with a name, so that it is not an unnamed group.
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Compress a PDF"))
-        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.pdf]) { result in
-            if case .success(let url) = result {
-                Task { await model.compress(url) }
+        .accessibilityLabel(Text("Compress PDF files"))
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.pdf],
+                      allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result {
+                model.add(urls, mode: currentMode)
             }
         }
-        .task {
-            #if DEBUG
-            if let url = UITestHooks.fileToOpen {
-                await model.compress(url)
+        .onChange(of: targetMegabytes) { _, newValue in
+            let clamped = ModeSettings.clamped(newValue)
+            if clamped != newValue { targetMegabytes = clamped }
+        }
+        .onChange(of: customText) { _, newValue in
+            // Digits only: the locale's grouping separators and stray characters are ignored; empty keeps the size.
+            if let typed = Int(newValue.filter({ $0.isASCII && $0.isNumber }).prefix(6)) {
+                targetMegabytes = ModeSettings.clamped(typed)
             }
-            #endif
+        }
+        .onAppear { showCustomSize() }
+    }
+
+    /// « Fit under » 10 / 20 / 25 MB, or a custom size from 1 to 2000 MB.
+    private var targetSizeControls: some View {
+        HStack(spacing: 8) {
+            Text("Target size:")
+                .accessibilityHidden(true)
+
+            Menu {
+                ForEach(ModeSettings.menuMegabytes, id: \.self) { megabytes in
+                    Button(ModeSettings.sizeText(megabytes: megabytes)) {
+                        targetMegabytes = megabytes
+                        targetIsCustom = false
+                    }
+                }
+                Divider()
+                Button("Custom…") {
+                    targetIsCustom = true
+                    showCustomSize()
+                }
+            } label: {
+                Text(verbatim: ModeSettings.sizeText(megabytes: targetMegabytes))
+            }
+            .fixedSize()
+            .accessibilityLabel(Text("Target size"))
+            .accessibilityValue(Text(verbatim: ModeSettings.sizeText(megabytes: targetMegabytes)))
+            .accessibilityIdentifier("targetSizeMenu")
+
+            if targetIsCustom {
+                TextField("Size in megabytes", text: $customText)
+                    .frame(width: 72)
+                    .onSubmit { showCustomSize() }
+                    .accessibilityIdentifier("customTargetField")
+                Text("MB")
+                    .accessibilityHidden(true)
+            }
+
+            Spacer(minLength: 0)
         }
     }
-}
 
-extension ContentView {
-    /// Opens the file chooser (the Open… button and a click on the drop area).
-    func chooseFile() {
-        if !model.isWorking { isImporting = true }
+    /// The mode for files added now (each file keeps the mode it was added with).
+    private var currentMode: CompressionMode {
+        ModeSettings.mode(choice: choice, megabytes: targetMegabytes)
     }
-}
 
-extension Preset {
-    /// The name shown in the quality picker.
-    var title: LocalizedStringResource {
-        switch self {
-        case .screen: "Screen"
-        case .email: "E-mail"
-        case .highQuality: "High quality"
-        }
+    /// Shows the current size in the custom field (after Custom…, and Return: a typed 2500 becomes 2000).
+    private func showCustomSize() {
+        customText = targetMegabytes.formatted(.number.grouping(.never))
+    }
+
+    /// Opens the file chooser (the Open… button and a click on the drop area); files are added to the queue, also
+    /// while it is running.
+    private func chooseFiles() {
+        isImporting = true
     }
 }
