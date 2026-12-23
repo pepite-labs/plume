@@ -27,8 +27,8 @@ public struct QPDFImageEngine: PdfCompressionEngine {
     /// A re-encoded image replaces the original only when it is smaller than this fraction of the old stream.
     static let keepRatio = 0.9
     /// A resized soft mask is lossless at its image's new size, so any gain is kept: only « not smaller » keeps the
-    /// old mask (the 10 % margin of `keepRatio` guards lossy JPEG re-encoding, not lossless masks). On the corpus the
-    /// Screen preset shrinks the shared mask by about 7 % (CI run 51333962393).
+    /// old mask (the 10 % margin of `keepRatio` guards lossy JPEG re-encoding, not lossless masks). A smooth mask
+    /// resampled by a non-integer factor can compress worse than the original: it is then kept (« never larger »).
     static let maskKeepRatio = 1.0
     /// Images with more samples than this (width × height × components) are left alone, to bound memory.
     static let maxSamples = 250_000_000

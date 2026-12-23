@@ -233,8 +233,11 @@ enum Thresholds {
         return result
     }
 
-    /// smask-photo.pdf: the soft mask of pages 1 and 2 (shared) ends with the width of its image and is
-    /// Flate-encoded again by qpdf; page 3's mask (/Decode) keeps its size; the report counts each mask once.
+    /// smask-photo.pdf: the soft mask shared by pages 1 and 2 either follows its downsampled image (same width, Flate
+    /// again) or keeps its size when the resized samples would not be smaller (« never larger »: at the Screen size,
+    /// 2000 → 1684 px, the smooth corpus mask compresses worse once resampled, CI run 51344446503); page 3's mask
+    /// (/Decode [1 0]) always keeps its size; the report counts each mask once. With E-mail the gain is clear and the
+    /// shared mask must be downsampled.
     @Test(arguments: Preset.allCases)
     func softMasksFollowTheirImage(preset: Preset) async throws {
         guard let manifest = Corpus.manifest(), let entry = manifest.files["smask-photo.pdf"],
@@ -248,20 +251,30 @@ enum Thresholds {
         try #require(before.count == 3 && after.count == 3, "\(before) → \(after)")
         #expect(after.compactMap(\.maskWidth).count == entry.smaskImages)
 
-        for page in [0, 1] {
-            #expect(after[page].maskWidth == after[page].width, "page \(page + 1): \(after[page])")
-            #expect(after[page].maskFilter == "/FlateDecode", "page \(page + 1): \(after[page])")
-        }
-        #expect(after[2].maskWidth == before[2].maskWidth, "page 3: \(after[2])")
-
         let sharedDownsampled = after[0].width < before[0].width
         let keptMaskImageDownsampled = after[2].width < before[2].width
+        let sharedResized = after[0].maskWidth != before[0].maskWidth
+        for page in [0, 1] {
+            if sharedResized {
+                #expect(after[page].maskWidth == after[page].width, "page \(page + 1): \(after[page])")
+            } else {
+                #expect(after[page].maskWidth == before[page].maskWidth, "page \(page + 1): \(after[page])")
+            }
+            #expect(after[page].maskFilter == "/FlateDecode", "page \(page + 1): \(after[page])")
+        }
+        #expect(!sharedResized || sharedDownsampled, "a mask is only resized with its image: \(before) → \(after)")
+        #expect(after[2].maskWidth == before[2].maskWidth, "page 3: \(after[2])")
+
         if !manifest.small && preset != .highQuality {
             // 2000 px over A4 is above the Screen (1684 px) and E-mail (1123 px) targets.
             #expect(sharedDownsampled && keptMaskImageDownsampled, "\(before) → \(after)")
         }
-        #expect(report.softMasksDownsampled == (sharedDownsampled ? entry.smaskResamplable ?? 1 : 0), "\(report)")
-        #expect(report.softMasksKept == (keptMaskImageDownsampled ? 1 : 0), "\(report)")
+        if !manifest.small && preset == .email {
+            #expect(sharedResized, "E-mail: the shared mask must follow its image: \(before) → \(after)")
+        }
+        #expect(report.softMasksDownsampled == (sharedResized ? entry.smaskResamplable ?? 1 : 0), "\(report)")
+        let keptShared = sharedDownsampled && !sharedResized ? 1 : 0
+        #expect(report.softMasksKept == (keptMaskImageDownsampled ? 1 : 0) + keptShared, "\(report)")
         // Masks are not images of the report: recoded + skipped = the images reached from the pages.
         #expect(report.imagesRecoded + report.imagesSkipped.values.reduce(0, +) == entry.images, "\(report)")
         #expect(report.imagesSkipped[.decodeFailed] == nil, "\(report.warnings)")
