@@ -1,0 +1,66 @@
+---
+# Plume CI (hybrid build while GitHub's macOS arm64 runners are short of capacity): the corpus generator tests
+# (Linux), then the blocking macOS job on an Intel runner (macos-26-intel, Xcode 26.6). That job builds the pinned
+# qpdf xcframework for arm64 and x86_64, runs the SwiftPM engine tests and the XCUITest natively in x86_64, and
+# cross-compiles the ad-hoc signed Release app for arm64 only (product decision P2). The native arm64 run is a
+# separate, non-blocking workflow (ci-arm64.yml), so that it never holds this one while it waits for a machine.
+# The engine comparison (plume-bench, Ghostscript) is a separate, non-blocking workflow (bench.yml) that ships nothing.
+# Accessibility audit policy: strict on both jobs; on Intel it depends on the iconservicesagent workaround
+# (actions/runner-images#14751) and the UI tests are retried once.
+# Only GitHub-owned actions, pinned by full commit SHA; no secrets.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The corpus wheels in tools/corpus/requirements.txt are pinned for CPython 3.12 only.
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  python:
+    name: Corpus generator (Python)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install the pinned corpus dependencies
+        run: >-
+          python -m pip install --require-hashes --only-binary :all:
+          -r tools/corpus/requirements.txt
+
+      - name: Corpus generator tests
+        run: python -I -m unittest discover -s tools/corpus/tests -v
+
+  macos-intel:
+    name: macOS Intel
+    needs: python
+    uses: ./.github/workflows/macos-build.yml
+    with:
+      label: intel (x86_64 tests, arm64 app)
+      runner: macos-26-intel
+      xcode-version: "26.6"
+      qpdf-archs: arm64-x86_64
+      test-arch: x86_64
+      # The audit timed out on Intel while iconservicesagent crash-looped (actions/runner-images#14751); with the
+      # MTL_ERROR_MODE workaround in macos-build.yml it runs here too. Set to true again if it times out.
+      skip-audit: false
+      ui-test-retries: true
+      timeout: 75

@@ -15,8 +15,9 @@ python -I -m unittest discover -s tools/corpus/tests
   gradients, shapes, strokes and noise made with Pillow. No photograph, scan or other third-party picture is used.
 - **No font is rasterised and none is embedded.** The « text » of the scans is glyph-like strokes; the real text uses
   the PDF base-14 font Helvetica by name, which every PDF reader supplies. The words are random syllables.
-- `edge-cases.pdf` is written by `rawpdf.py`, a small standard-library PDF writer, for the objects reportlab cannot
-  produce (odd colour spaces, masks, `/Decode` arrays, shared images, Form XObjects).
+- `edge-cases.pdf`, `signed.pdf` and `unsigned-signature-field.pdf` are written by `rawpdf.py`, a small standard-library PDF writer, for the objects
+  reportlab cannot produce (odd colour spaces, masks, `/Decode` arrays, shared images, Form XObjects, a signature
+  field).
 - reportlab runs with `invariant=1`. Two runs on the same machine give byte-identical files. Other platforms or
   library builds may give different bytes, so tests assert the manifest's expectations, not the hashes.
 
@@ -40,6 +41,8 @@ corpus: see `requirements.txt`.
 | `already-optimised.pdf` | a 700×1000 px JPEG q60 drawn at about 96 dpi | already optimised |
 | `edge-cases.pdf` | 4 pages (see below) | the skip rules |
 | `encrypted.pdf` | 1 page, encrypted with a user password | refused as encrypted |
+| `signed.pdf` | 1 page with a signature field that has a value, `/SigFlags 3` (written by `rawpdf.py`; placeholder signature bytes, no certificate) | refused as signed |
+| `unsigned-signature-field.pdf` | the same with an empty signature field (no `/V`) and `/SigFlags 1` | not signed: must not be refused |
 
 `edge-cases.pdf`:
 
@@ -62,7 +65,7 @@ The single source of truth for the Swift tests and the benchmark. For each file 
 
 - `kind`, `pages`, `has_text`, `images`, `bytes` and `sha256`;
 - `expected`: the outcome per preset (`screen`, `email`, `highQuality`). An outcome is `compressed`,
-  `alreadyOptimised`, `encrypted`, or `any` when the outcome is not asserted;
+  `alreadyOptimised`, `encrypted`, `signed`, or `any` when the outcome is not asserted;
 - for the photo files, `screen_max_ratio`: a provisional upper bound of output size divided by input size, with the
   qpdf+ImageIO engine and the Screen preset, on the full corpus only (`small: false`);
 - for `edge-cases.pdf`: `edge_images` (name, pages, `eligible` or `skip` with its reason), `skip_counts` and

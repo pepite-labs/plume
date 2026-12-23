@@ -1,0 +1,92 @@
+---
+# XcodeGen 2.49.1 project spec: `xcodegen generate` writes Plume.xcodeproj (never committed).
+# Engine/Vendor/CQPDF.xcframework must exist first: tools/qpdf/build-qpdf.sh <work dir>.
+name: Plume
+
+options:
+  bundleIdPrefix: io.github.pepite-labs
+  deploymentTarget:
+    macOS: "14.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: "NO"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: "YES"
+    SWIFT_EMIT_LOC_STRINGS: "YES"
+    ENABLE_USER_SCRIPT_SANDBOXING: "YES"
+    DEAD_CODE_STRIPPING: "YES"
+  configs:
+    # Debug and test builds use the native architecture of the Mac (ONLY_ACTIVE_ARCH, the Debug default), so that CI
+    # can test on an Intel runner. The app ships for Apple silicon only (product decision P2).
+    Release:
+      ARCHS: arm64
+
+packages:
+  PlumeEngine:
+    path: Engine
+
+targets:
+  Plume:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+      # Licences shipped inside the app (Contents/Resources).
+      - path: THIRD-PARTY-NOTICES.txt
+        buildPhase: resources
+      - path: COPYING
+        buildPhase: resources
+      - path: licenses
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: PlumeEngine
+        product: PlumeEngine
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.pepite-labs.plume
+        PRODUCT_NAME: Plume
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: Plume
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 The Plume authors. GPL-3.0-or-later."
+        MARKETING_VERSION: 0.0.1
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # No App Sandbox and no network entitlement (product decisions P8 and P10).
+
+  PlumeUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: Tests/PlumeUITests
+    dependencies:
+      - target: Plume
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.pepite-labs.plume.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: Plume
+
+schemes:
+  Plume:
+    build:
+      targets:
+        Plume: all
+        PlumeUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - PlumeUITests
+    run:
+      config: Debug
+    archive:
+      config: Release

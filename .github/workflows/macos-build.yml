@@ -1,0 +1,256 @@
+---
+# Reusable macOS job, called by ci.yml (Intel runner, blocking) and ci-arm64.yml (Apple silicon, non-blocking).
+# It builds the pinned qpdf xcframework for the given architectures, runs the SwiftPM engine tests on the generated
+# corpus and the XCUITest (accessibility audit, screenshots) natively on the runner, then builds the ad-hoc signed
+# Release app for arm64 only (product decision P2). Only GitHub-owned actions, pinned by full commit SHA; no secrets.
+name: macos-build
+
+on:
+  workflow_call:
+    inputs:
+      label:
+        description: Short name for the job and artifact names (intel, arm64)
+        type: string
+        required: true
+      runner:
+        description: The runs-on label
+        type: string
+        required: true
+      xcode-version:
+        description: Xcode installed on the runner image, selected with xcode-select
+        type: string
+        required: true
+      qpdf-archs:
+        description: Architectures of the qpdf xcframework, joined by '-' (also part of the cache key)
+        type: string
+        required: true
+      test-arch:
+        description: Native architecture of the runner, used for the tests
+        type: string
+        required: true
+      non-blocking:
+        description: Let the job fail without failing the calling workflow
+        type: boolean
+        default: false
+      timeout:
+        description: Job timeout in minutes (counted once a machine runs the job)
+        type: number
+        default: 60
+      skip-audit:
+        description: Skip only the accessibility audit in the UI tests (it does not complete on Intel runners)
+        type: boolean
+        default: false
+      ui-test-retries:
+        description: Retry a failing UI test once (-retry-tests-on-failure -test-iterations 2)
+        type: boolean
+        default: false
+      artifact-suffix:
+        description: Appended to artifact names
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  # The corpus wheels in tools/corpus/requirements.txt are pinned for CPython 3.12 only.
+  PYTHON_VERSION: "3.12"
+  XCODEGEN_VERSION: "2.49.1"
+  XCODEGEN_SHA256: "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b"
+
+jobs:
+  build:
+    name: Build and test (macOS ${{ inputs.label }})
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.timeout }}
+    continue-on-error: ${{ inputs.non-blocking }}
+    env:
+      XCODE_VERSION: ${{ inputs.xcode-version }}
+      QPDF_ARCHS: ${{ inputs.qpdf-archs }}
+      TEST_ARCH: ${{ inputs.test-arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+          swift --version
+          sw_vers
+          uname -m
+          cmake --version
+          if [ "$(uname -m)" != "$TEST_ARCH" ]; then
+            echo "::error::runner architecture $(uname -m), expected $TEST_ARCH"
+            exit 1
+          fi
+
+      - name: Restore the qpdf xcframework
+        id: cqpdf
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: Engine/Vendor
+          key: >-
+            cqpdf-${{ runner.os }}-${{ runner.arch }}-${{ inputs.qpdf-archs }}-xcode${{ inputs.xcode-version }}-${{
+            hashFiles('tools/qpdf/build-qpdf.sh', 'tools/qpdf/versions.env') }}
+
+      - name: Build qpdf and libjpeg-turbo (static xcframework)
+        if: steps.cqpdf.outputs.cache-hit != 'true'
+        run: |
+          IFS=- read -ra archs <<< "$QPDF_ARCHS"
+          bash tools/qpdf/build-qpdf.sh "$RUNNER_TEMP/qpdf" "${archs[@]}"
+
+      # Saved right after the build, so that a later failing step does not lose it.
+      - name: Save the qpdf xcframework
+        if: steps.cqpdf.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: Engine/Vendor
+          key: ${{ steps.cqpdf.outputs.cache-primary-key }}
+
+      - name: Licence texts match the pinned archives
+        run: |
+          cat Engine/Vendor/VERSIONS.txt
+          diff -r licenses/qpdf Engine/Vendor/licenses/qpdf
+          diff -r licenses/libjpeg-turbo Engine/Vendor/licenses/libjpeg-turbo
+
+      - name: Generate the Xcode project (XcodeGen, checksum verified)
+        run: |
+          zip="$RUNNER_TEMP/xcodegen.zip"
+          url="https://github.com/yonaskolb/XcodeGen/releases/download"
+          curl -fsSL --retry 3 -o "$zip" "$url/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $zip" | shasum -a 256 -c -
+          unzip -q -o "$zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec project.yml
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Generate the test corpus
+        run: |
+          python -m pip install --require-hashes --only-binary :all: \
+            -r tools/corpus/requirements.txt
+          python -I tools/corpus/make_corpus.py --out "$RUNNER_TEMP/corpus"
+          ls -l "$RUNNER_TEMP/corpus"
+
+      - name: Engine tests (SwiftPM, native architecture)
+        env:
+          PLUME_CORPUS_DIR: ${{ runner.temp }}/corpus
+          PLUME_REQUIRE_CORPUS: "1"
+        run: swift test --package-path Engine
+
+      - name: Allow UI automation without a prompt
+        run: sudo automationmodetool enable-automationmode-without-authentication || true
+
+      # First Intel run (spindump): XCTest opened the Apple menu's recent items for inspection, and the app's main
+      # thread then waited forever on com.apple.iconservices, whose agent launchd had throttled after a crash.
+      # Best effort: clear the recent items and restart the icon services before the UI tests.
+      - name: Prepare the desktop session for UI tests
+        run: |
+          sfl="$HOME/Library/Application Support/com.apple.sharedfilelist"
+          ls -la "$sfl" || true
+          rm -f "$sfl"/com.apple.LSSharedFileList.Recent*.sfl* || true
+          ls -la "$sfl" || true
+          killall sharedfilelistd 2> /dev/null || true
+          # Intel images: iconservicesagent crash-loops on a Metal assertion (no GPU), and every IconServices
+          # call then blocks (actions/runner-images#14751). Workaround from that issue (2026-11-29): run the agent
+          # with MTL_ERROR_MODE=nslog, so Metal logs instead of aborting. Harmless on Apple silicon.
+          name=com.apple.iconservices.iconservicesagent
+          plist="$RUNNER_TEMP/$name.plist"
+          if plutil -convert xml1 -o "$plist" "/System/Library/LaunchAgents/$name.plist"; then
+            plutil -remove EnvironmentVariables "$plist" 2> /dev/null || true
+            plutil -insert EnvironmentVariables -json '{"MTL_ERROR_MODE":"nslog"}' "$plist" || true
+            launchctl bootout "gui/$(id -u)/$name" || true
+            launchctl enable "gui/$(id -u)/$name" || true
+            launchctl bootstrap "gui/$(id -u)" "$plist" || true
+          fi
+          sleep 2
+          launchctl print "gui/$(id -u)/$name" | grep -E "state =|successive crashes|MTL_ERROR_MODE" || true
+          pgrep -lf iconservices || true
+
+      - name: UI tests (XCUITest, accessibility audit, screenshots)
+        env:
+          # xcodebuild passes TEST_RUNNER_<name> to the test runner as <name>. The runner may be sandboxed: the
+          # input file is prepared here, and the test only launches the app on it and checks the result.
+          TEST_RUNNER_PLUME_UITEST_DIR: ${{ runner.temp }}/uitest
+          TEST_RUNNER_PLUME_CORPUS_DIR: ${{ runner.temp }}/corpus
+          TEST_RUNNER_PLUME_REQUIRE_CORPUS: "1"
+          TEST_RUNNER_PLUME_SKIP_AUDIT: ${{ inputs.skip-audit && '1' || '' }}
+          UI_TEST_RETRIES: ${{ inputs.ui-test-retries }}
+        run: |
+          retries=()
+          if [ "$UI_TEST_RETRIES" = true ]; then
+            retries=(-retry-tests-on-failure -test-iterations 2)
+          fi
+          rm -rf "$RUNNER_TEMP/uitest"
+          mkdir -p "$RUNNER_TEMP/uitest"
+          cp "$RUNNER_TEMP/corpus/phone-photos.pdf" "$RUNNER_TEMP/uitest/"
+          xcodebuild test -project Plume.xcodeproj -scheme Plume -configuration Debug \
+            -destination "platform=macOS,arch=${TEST_ARCH}" \
+            -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
+            ${retries[@]+"${retries[@]}"} \
+            CODE_SIGN_IDENTITY=-
+
+      - name: Export the UI test screenshots
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/screens"
+          if [ -d "$RUNNER_TEMP/ui.xcresult" ]; then
+            xcrun xcresulttool export attachments \
+              --path "$RUNNER_TEMP/ui.xcresult" --output-path "$RUNNER_TEMP/screens"
+          fi
+          ls -l "$RUNNER_TEMP/screens"
+
+      - name: Build the ad-hoc signed Release app (arm64 only)
+        run: |
+          xcodebuild build -project Plume.xcodeproj -scheme Plume -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=-
+          app="$RUNNER_TEMP/dd/Build/Products/Release/Plume.app"
+          archs="$(lipo -archs "$app/Contents/MacOS/Plume")"
+          echo "app architectures: $archs"
+          if [ "$archs" != arm64 ]; then
+            echo "::error::the Release app must be arm64 only, got: $archs"
+            exit 1
+          fi
+          codesign -dv "$app"
+          codesign --verify --strict "$app"
+          # The licences ship inside the app.
+          res="$app/Contents/Resources"
+          for f in THIRD-PARTY-NOTICES.txt COPYING \
+                   licenses/qpdf/LICENSE.txt licenses/qpdf/NOTICE.md \
+                   licenses/libjpeg-turbo/LICENSE.md licenses/libjpeg-turbo/README.ijg; do
+            cmp "$f" "$res/$f"
+          done
+          mkdir -p "$RUNNER_TEMP/dist"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/dist/Plume-M0-adhoc-arm64.zip"
+          cd "$RUNNER_TEMP/dist"
+          shasum -a 256 Plume-M0-adhoc-arm64.zip | tee Plume-M0-adhoc-arm64.zip.sha256
+
+      - name: Upload the UI test screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ui-screenshots${{ inputs.artifact-suffix }}
+          path: ${{ runner.temp }}/screens
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload the UI test result bundle
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ui-xcresult${{ inputs.artifact-suffix }}
+          path: ${{ runner.temp }}/ui.xcresult
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload the ad-hoc app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: Plume-M0-adhoc${{ inputs.artifact-suffix }}
+          path: ${{ runner.temp }}/dist
+          retention-days: 7
+          if-no-files-found: error

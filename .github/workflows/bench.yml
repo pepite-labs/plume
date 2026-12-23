@@ -1,0 +1,125 @@
+---
+# Engine comparison (M0, product decision P4): plume-bench runs qpdf+ImageIO (three presets), PDFKit, the lossless
+# qpdf clean-up and Ghostscript (/ebook, /screen) over the generated corpus, and uploads comparison.md and
+# comparison.csv. Measurement only: this workflow ships nothing (no app artifact) and is not a required check; its
+# job may fail without failing anything. Run by hand only (workflow_dispatch, from the default branch): the engine
+# decision is recorded in design/engine-comparison.md, from an arm64 run; this workflow repeats the measurement.
+# Runs on macos-26-intel. Ghostscript (AGPL) 10.08.1 is built here from its pinned, checksum-verified source archive
+# (tools/bench/build-ghostscript.sh, bundled libraries, no Homebrew: Homebrew has no Intel bottles any more) and
+# cached under its own key; it runs as an external command and is never linked or distributed. The qpdf xcframework
+# cache of ci.yml is restored read-only (same key); the only cache this workflow saves is Ghostscript's.
+# Only GitHub-owned actions, pinned by full commit SHA; no secrets.
+name: bench
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The corpus wheels in tools/corpus/requirements.txt are pinned for CPython 3.12 only.
+  PYTHON_VERSION: "3.12"
+  XCODE_VERSION: "26.6"
+  # Same architectures as the Intel job of ci.yml, so that its qpdf cache entry is found.
+  QPDF_ARCHS: arm64-x86_64
+
+jobs:
+  bench:
+    name: Engine comparison (plume-bench, non-blocking)
+    runs-on: macos-26-intel
+    # The first, uncached Ghostscript build is long on an Intel runner; later runs restore it from the cache.
+    timeout-minutes: 120
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+          swift --version
+          sw_vers
+
+      - name: Restore the qpdf xcframework (read-only)
+        id: cqpdf
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: Engine/Vendor
+          key: >-
+            cqpdf-${{ runner.os }}-${{ runner.arch }}-${{ env.QPDF_ARCHS }}-xcode${{ env.XCODE_VERSION }}-${{
+            hashFiles('tools/qpdf/build-qpdf.sh', 'tools/qpdf/versions.env') }}
+
+      - name: Build qpdf and libjpeg-turbo (static xcframework)
+        if: steps.cqpdf.outputs.cache-hit != 'true'
+        run: |
+          IFS=- read -ra archs <<< "$QPDF_ARCHS"
+          bash tools/qpdf/build-qpdf.sh "$RUNNER_TEMP/qpdf" "${archs[@]}"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Generate the test corpus
+        run: |
+          python -m pip install --require-hashes --only-binary :all: \
+            -r tools/corpus/requirements.txt
+          python -I tools/corpus/make_corpus.py --out "$RUNNER_TEMP/corpus"
+          ls -l "$RUNNER_TEMP/corpus"
+
+      - name: Build plume-bench (release)
+        run: swift build -c release --package-path Engine --product plume-bench
+
+      - name: Restore Ghostscript
+        id: gs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gs
+          key: >-
+            gs-${{ runner.os }}-${{ runner.arch }}-10.08.1-xcode${{ env.XCODE_VERSION }}-${{
+            hashFiles('tools/bench/build-ghostscript.sh', 'tools/bench/versions.env') }}
+
+      - name: Build Ghostscript from the pinned source (reference only)
+        if: steps.gs.outputs.cache-hit != 'true'
+        run: bash tools/bench/build-ghostscript.sh "$RUNNER_TEMP/gs-build" "$RUNNER_TEMP/gs"
+
+      # Saved right after the build, so that a later failing step does not lose it.
+      - name: Save Ghostscript
+        if: steps.gs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gs
+          key: ${{ steps.gs.outputs.cache-primary-key }}
+
+      - name: Ghostscript version
+        run: '"$RUNNER_TEMP/gs/bin/gs" --version'
+
+      - name: Run plume-bench
+        run: |
+          bench="$(swift build -c release --package-path Engine --show-bin-path)/plume-bench"
+          "$bench" \
+            --corpus "$RUNNER_TEMP/corpus" --out "$RUNNER_TEMP/comparison" --gs "$RUNNER_TEMP/gs/bin/gs"
+          {
+            echo "Xcode: $(xcodebuild -version | tr '\n' ' ')"
+            echo
+            echo "Swift: $(swift --version 2>&1 | head -n 1)"
+            echo
+            cat "$RUNNER_TEMP/comparison/comparison.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the comparison
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: comparison
+          path: |
+            ${{ runner.temp }}/comparison/comparison.md
+            ${{ runner.temp }}/comparison/comparison.csv
+          retention-days: 30
+          if-no-files-found: warn

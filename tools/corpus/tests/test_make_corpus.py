@@ -22,7 +22,8 @@ import rawpdf  # noqa: E402
 
 PAGE = re.compile(rb"/Type\s*/Page(?![A-Za-z])")
 EXPECTED_FILES = {"scan-colour-300dpi.pdf", "scan-grey-300dpi.pdf", "phone-photos.pdf", "mixed-text-photos.pdf",
-                  "text-only.pdf", "vector-only.pdf", "already-optimised.pdf", "edge-cases.pdf", "encrypted.pdf"}
+                  "text-only.pdf", "vector-only.pdf", "already-optimised.pdf", "edge-cases.pdf", "encrypted.pdf",
+                  "signed.pdf", "unsigned-signature-field.pdf"}
 
 
 def generate(out):
@@ -77,6 +78,8 @@ class CorpusTest(unittest.TestCase):
         for name in ("text-only.pdf", "vector-only.pdf", "already-optimised.pdf"):
             self.assertEqual(set(f[name]["expected"].values()), {"alreadyOptimised"}, name)
         self.assertEqual(set(f["encrypted.pdf"]["expected"].values()), {"encrypted"})
+        self.assertEqual(set(f["signed.pdf"]["expected"].values()), {"signed"})
+        self.assertEqual(set(f["unsigned-signature-field.pdf"]["expected"].values()), {"any"})
         self.assertTrue(f["mixed-text-photos.pdf"]["has_text"])
         self.assertFalse(f["phone-photos.pdf"]["has_text"])
 
@@ -98,6 +101,20 @@ class CorpusTest(unittest.TestCase):
         self.assertNotIn(b"/Encrypt", self.read("text-only.pdf"))
         self.assertIn(b"/Helvetica", self.read("text-only.pdf"))
         self.assertNotIn(b"/FontFile", self.read("text-only.pdf"))         # base-14 font, not embedded
+
+    def test_signed_file_has_a_signature_field_with_a_value(self):
+        data = self.read("signed.pdf")
+        self.assertIn(b"/SigFlags 3", data)
+        self.assertRegex(data, rb"/FT /Sig [^\n]*/V \d+ 0 R")
+        self.assertIn(b"/Type /Sig", data)
+        self.assertNotIn(b"/Encrypt", data)
+
+    def test_unsigned_signature_field_has_no_value(self):
+        data = self.read("unsigned-signature-field.pdf")
+        self.assertIn(b"/SigFlags 1", data)
+        self.assertIn(b"/FT /Sig", data)
+        self.assertNotRegex(data, rb"/FT /Sig [^\n]*/V ")
+        self.assertNotIn(b"/Type /Sig", data)
 
     def test_edge_cases_hold_one_image_per_skip_rule(self):
         e = self.manifest["files"]["edge-cases.pdf"]
