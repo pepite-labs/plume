@@ -2,7 +2,8 @@
 # Engine comparison (M0, product decision P4): plume-bench runs qpdf+ImageIO (three presets), PDFKit, the lossless
 # qpdf clean-up and Ghostscript (/ebook, /screen) over the generated corpus, and uploads comparison.md and
 # comparison.csv. Measurement only: this workflow ships nothing (no app artifact) and is not a required check; its
-# job may fail without failing anything.
+# job may fail without failing anything. Run by hand only (workflow_dispatch, from the default branch): the engine
+# decision is recorded in design/engine-comparison.md, from an arm64 run; this workflow repeats the measurement.
 # Runs on macos-26-intel. Ghostscript (AGPL) 10.08.1 is built here from its pinned, checksum-verified source archive
 # (tools/bench/build-ghostscript.sh, bundled libraries, no Homebrew: Homebrew has no Intel bottles any more) and
 # cached under its own key; it runs as an external command and is never linked or distributed. The qpdf xcframework
@@ -11,9 +12,6 @@
 name: bench
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

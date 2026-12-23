@@ -65,17 +65,27 @@ struct WorkFolder {
     }
 }
 
-/// Provisional corpus thresholds (M0 step 4), deliberately looser than the manifest's `screen_max_ratio`; tightened
-/// from the first benchmark numbers (design/engine-comparison.md).
+/// Corpus thresholds, set from the reference bench run (design/engine-comparison.md: run 51321548320, macOS 26.7.3
+/// arm64) with a margin of at least about 25 % relative on ratios and 5 dB on PSNR, since the tests also run on the
+/// Intel runner.
 enum Thresholds {
-    /// PSNR of page 1 rendered at 72 dpi, against the original.
-    static let minimumPSNR = 25.0
-    /// Screen preset, full corpus only: the largest accepted bytes out / bytes in.
+    /// PSNR of page 1 (rendered at 144 dpi, box-averaged to 72 dpi) against the original, per preset. Measured
+    /// minimums: Screen 42.9, E-mail 32.5, High quality 38.1 dB.
+    static func minimumPSNR(_ preset: Preset) -> Double {
+        switch preset {
+        case .screen: 35
+        case .email: 27
+        case .highQuality: 32
+        }
+    }
+
+    /// Screen preset, full corpus only: the largest accepted bytes out / bytes in. Measured: phone-photos 0.054,
+    /// scan-colour 0.170, scan-grey 0.300, mixed-text-photos 0.114.
     static let screenMaxRatio: [String: Double] = [
-        "phone-photos.pdf": 0.50,
-        "scan-colour-300dpi.pdf": 0.50,
-        "scan-grey-300dpi.pdf": 0.50,
-        "mixed-text-photos.pdf": 0.70,
+        "phone-photos.pdf": 0.25,
+        "scan-colour-300dpi.pdf": 0.30,
+        "scan-grey-300dpi.pdf": 0.45,
+        "mixed-text-photos.pdf": 0.20,
     ]
 }
 
@@ -138,7 +148,7 @@ enum Thresholds {
                     #expect(textIn != nil && textIn == textOut, "\(label): text kept")
                 }
                 let psnr = PDFInspector.psnr(original: input, output: output)
-                #expect((psnr ?? 0) >= Thresholds.minimumPSNR, "\(label): PSNR \(psnr ?? -1)")
+                #expect((psnr ?? 0) >= Thresholds.minimumPSNR(preset), "\(label): PSNR \(psnr ?? -1)")
                 if expected == "compressed" && entry.images > 0 {
                     #expect(report.imagesRecoded > 0, "\(label): images re-encoded")
                 }
@@ -193,7 +203,7 @@ enum Thresholds {
         #expect(report.imagesSkipped[.decodeFailed] == nil, "\(report.warnings)")
         #expect(PDFInspector.pageCount(output) == entry.pages)
         let psnr = PDFInspector.psnr(original: input, output: output)
-        #expect((psnr ?? 0) >= Thresholds.minimumPSNR, "PSNR \(psnr ?? -1)")
+        #expect((psnr ?? 0) >= Thresholds.minimumPSNR(preset), "PSNR \(psnr ?? -1)")
     }
 
     @Test(arguments: [("encrypted.pdf", PlumeError.encrypted), ("signed.pdf", PlumeError.signed)])
