@@ -9,7 +9,7 @@ import XCTest
 /// clears the recent items and restarts the icon agent before these tests.
 ///
 /// Accessibility audit policy: strict on Apple silicon (the native arm64 CI job), where every issue fails the test
-/// except one documented false positive (see `isHostingViewGroup`). On the Intel runner the audit does not complete
+/// except two documented false positives (see `isHostingViewGroup` and `isTitleBarControl`). On the Intel runner the audit does not complete
 /// in time (« Audit failed to complete in time »), so CI sets TEST_RUNNER_PLUME_SKIP_AUDIT there and the test skips
 /// only the audit, with a note in the test report.
 final class PlumeUITests: XCTestCase {
@@ -38,6 +38,17 @@ final class PlumeUITests: XCTestCase {
             && abs(frame.maxY - windowFrame.maxY) <= tolerance
         let top = frame.minY - windowFrame.minY
         return sameSides && top >= -tolerance && top <= 40
+    }
+
+    /// The second ignored audit issue: « Parent/Child mismatch » on a control drawn by macOS in the window's title bar
+    /// (close, minimise, zoom buttons). Seen on the zoom button on macOS 26 arm64; the window chrome is AppKit's, not
+    /// app content. Only that audit type, and only for an element lying entirely inside the top 40 pt of the window.
+    @MainActor
+    private static func isTitleBarControl(_ issue: XCUIAccessibilityAuditIssue, windowFrame: CGRect) -> Bool {
+        guard issue.auditType == .parentChild, let element = issue.element else { return false }
+        let frame = element.frame
+        let titleBar = CGRect(x: windowFrame.minX, y: windowFrame.minY, width: windowFrame.width, height: 40)
+        return !frame.isEmpty && titleBar.insetBy(dx: -2, dy: -2).contains(frame)
     }
 
     @MainActor
@@ -76,7 +87,8 @@ final class PlumeUITests: XCTestCase {
         } else {
             let windowFrame = window.frame
             try app.performAccessibilityAudit(for: .all) { issue in
-                guard Self.isHostingViewGroup(issue, windowFrame: windowFrame) else { return false }
+                guard Self.isHostingViewGroup(issue, windowFrame: windowFrame)
+                    || Self.isTitleBarControl(issue, windowFrame: windowFrame) else { return false }
                 XCTContext.runActivity(named: "Ignored audit issue: \(issue.compactDescription)") { activity in
                     let note = XCTAttachment(string: issue.detailedDescription)
                     note.name = "ignored-audit-issue"
