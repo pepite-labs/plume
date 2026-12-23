@@ -26,6 +26,10 @@ public struct QPDFImageEngine: PdfCompressionEngine {
 
     /// A re-encoded image replaces the original only when it is smaller than this fraction of the old stream.
     static let keepRatio = 0.9
+    /// A resized soft mask is lossless at its image's new size, so any gain is kept: only « not smaller » keeps the
+    /// old mask (the 10 % margin of `keepRatio` guards lossy JPEG re-encoding, not lossless masks). On the corpus the
+    /// Screen preset shrinks the shared mask by about 7 % (CI run 51333962393).
+    static let maskKeepRatio = 1.0
     /// Images with more samples than this (width × height × components) are left alone, to bound memory.
     static let maxSamples = 250_000_000
     /// Form XObjects nested deeper than this are not walked (the visited set already stops cycles).
@@ -201,7 +205,7 @@ public struct QPDFImageEngine: PdfCompressionEngine {
 
     /// Downsamples the /SMask of `image`, just re-encoded at `width` × `height`, to the same size when it is larger,
     /// in the safe case (`softMaskIsResamplable`) and when the result is smaller (its deflated samples under
-    /// `keepRatio` of the old stream); otherwise counts it as kept. Reading or resampling failures keep the mask (with
+    /// `maskKeepRatio` of the old stream); otherwise counts it as kept. Reading or resampling failures keep the mask (with
     /// a warning), which is legal; a failure while the stream is being replaced is thrown.
     ///
     /// A mask is marked as seen the first time an image reaches it: a mask shared by several images takes the size of
@@ -234,7 +238,7 @@ public struct QPDFImageEngine: PdfCompressionEngine {
             // Keep the old mask unless the new one is clearly smaller once Flate-encoded, as qpdf will write it (zlib
             // here, qpdf's own level on write: an estimate for the comparison only).
             let deflated = try (samples as NSData).compressed(using: .zlib)
-            guard Double(deflated.length) < Double(oldLength) * keepRatio else {
+            guard Double(deflated.length) < Double(oldLength) * maskKeepRatio else {
                 softMasks.kept += 1
                 return
             }

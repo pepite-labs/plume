@@ -139,7 +139,9 @@ jobs:
         env:
           PLUME_CORPUS_DIR: ${{ runner.temp }}/corpus
           PLUME_REQUIRE_CORPUS: "1"
-        run: swift test --package-path Engine
+        # No parallel test execution: the 300-dpi fidelity renders of the corpus tests made the Intel runner stop
+        # answering (« lost communication with the server », run 51333962124).
+        run: swift test --package-path Engine --no-parallel
 
       - name: Allow UI automation without a prompt
         run: sudo automationmodetool enable-automationmode-without-authentication || true
