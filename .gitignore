@@ -14,6 +14,11 @@ Engine/Vendor/
 *.xcframework/
 
 # Generated or distributed files: never committed
+# The app icon and the site icons are drawn by tools/icon/make_icon.py (CI runs it before xcodegen).
+App/Assets.xcassets/AppIcon.appiconset/*.png
+site/icon.*
+site/favicon.png
+site/apple-touch-icon.png
 *.[pP][dD][fF]
 *.zip
 *.dmg

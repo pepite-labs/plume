@@ -49,6 +49,24 @@ jobs:
       - name: Corpus generator tests
         run: python -I -m unittest discover -s tools/corpus/tests -v
 
+      # The app icon (tools/icon/make_icon.py, Pillow from the same pinned requirements): sizes, transparent corners,
+      # the committed Contents.json, and the SHA-256 of the pixels for the pinned Pillow.
+      - name: Icon generator tests
+        run: python -I -m unittest discover -s tools/icon/tests -v
+
+      # Product decision P7: every key of the String Catalogs in English, French and Dutch, state translated,
+      # plural forms and format specifiers as in English. The drift check against the code runs in macos-build.yml.
+      - name: String catalog tool tests
+        run: python -I -m unittest discover -s tools/l10n/tests -v
+
+      - name: String catalogs translated (en, fr, nl)
+        run: python -I tools/l10n/check_strings.py App
+
+      # The project page (pages.yml): build_site.py with placeholder screenshots and check_site.py on the result
+      # (balanced HTML, links and pictures resolve, no http://, no external script, stylesheet or picture, en/fr/nl).
+      - name: Project page tools tests (build and check the site)
+        run: python -I -m unittest discover -s tools/site/tests -v
+
   macos-intel:
     name: macOS Intel
     needs: python

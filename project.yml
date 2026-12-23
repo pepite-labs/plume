@@ -37,7 +37,10 @@ targets:
     type: application
     platform: macOS
     sources:
+      # App/Info.plist is the partial Info.plist (INFOPLIST_FILE below), not a resource.
       - path: App
+        excludes:
+          - Info.plist
       # Licences shipped inside the app (Contents/Resources).
       - path: THIRD-PARTY-NOTICES.txt
         buildPhase: resources
@@ -53,11 +56,14 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.pepite-labs.plume
         PRODUCT_NAME: Plume
+        # Xcode merges the partial App/Info.plist (NSServices, CFBundleDocumentTypes, CFBundleLocalizations: keys
+        # without a build setting) with the keys it generates from the INFOPLIST_KEY_* settings below.
         GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Plume
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 The Plume authors. GPL-3.0-or-later."
-        MARKETING_VERSION: 0.0.1
+        MARKETING_VERSION: 0.1.0
         CURRENT_PROJECT_VERSION: 1
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

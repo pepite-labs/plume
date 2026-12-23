@@ -74,6 +74,37 @@ import Testing
         #expect(result.data.count < original.data.count)
     }
 
+    /// Soft-mask resampling: rows without padding, the right size, a uniform mask stays uniform.
+    @Test func grayIsResized() throws {
+        let uniform = Data(repeating: 200, count: 301 * 203)
+        let resized = try #require(ImageRecoder.resizeGray(uniform, width: 301, height: 203, newWidth: 101,
+                                                           newHeight: 67))
+        #expect(resized.count == 101 * 67)
+        // Inside a 3-pixel border (the filter's edge handling is Core Graphics' business).
+        let bytes = [UInt8](resized)
+        let interior = (3..<64).flatMap { row in (3..<98).map { bytes[row * 101 + $0] } }
+        #expect(interior.allSatisfy { abs(Int($0) - 200) <= 1 })
+        let samples = Self.samples(width: 301, height: 203, components: 1)
+        #expect(ImageRecoder.resizeGray(samples, width: 301, height: 203, newWidth: 150, newHeight: 101)?.count
+            == 150 * 101)
+        #expect(ImageRecoder.resizeGray(samples, width: 400, height: 400, newWidth: 10, newHeight: 10) == nil)
+    }
+
+    /// Row 0 of the samples is the top of the image, before and after resampling (PDF image samples start at the
+    /// top-left corner).
+    @Test func grayResizeKeepsTheOrientation() throws {
+        let width = 120
+        let height = 80
+        let samples = Data((0..<(width * height)).map { $0 / width < height / 2 ? UInt8(0) : UInt8(255) })
+        let resized = try #require(ImageRecoder.resizeGray(samples, width: width, height: height, newWidth: 60,
+                                                           newHeight: 40))
+        let bytes = [UInt8](resized)
+        let firstRow = bytes[0..<60]
+        let lastRow = bytes[(39 * 60)..<(40 * 60)]
+        #expect(firstRow.allSatisfy { $0 <= 8 }, "row 0: \(Array(firstRow))")
+        #expect(lastRow.allSatisfy { $0 >= 247 }, "last row: \(Array(lastRow))")
+    }
+
     @Test func notAJPEGIsRefused() {
         #expect(ImageRecoder.recodeJPEG(Data("not a jpeg".utf8), targetLongSide: 100, components: 3,
                                         quality: 0.7) == nil)

@@ -1,4 +1,5 @@
-# Corpus generator dependencies (tools/corpus/make_corpus.py), Python 3.12.
+# Corpus generator dependencies (tools/corpus/make_corpus.py; Pillow also draws the app icon, tools/icon/make_icon.py),
+# Python 3.12.
 # Install: python -m pip install --require-hashes --only-binary :all: -r tools/corpus/requirements.txt
 # Pinned with the SHA-256 of the PyPI files for CPython 3.12 on Windows x64, macOS arm64 and x86_64, and Linux x86_64
 # (plus the source archives). Licences: reportlab BSD-3-Clause, Pillow MIT-CMU, charset-normalizer MIT

@@ -25,7 +25,7 @@ public enum SkipReason: String, CaseIterable, Codable, Hashable, Sendable {
     case decode
     /// A colour-key `/Mask` array (JPEG noise would break the keying).
     case colorKeyMask
-    /// Smaller than `Preset.minImageSide` on its longest side.
+    /// Smaller than `CompressionSettings.minImageSide` on its longest side.
     case small
     /// Missing or invalid `/Width`, `/Height` or `/BitsPerComponent`.
     case invalid
@@ -48,11 +48,27 @@ public enum SkipReason: String, CaseIterable, Codable, Hashable, Sendable {
 public struct CompressionReport: Equatable, Sendable {
     public var imagesRecoded: Int
     public var imagesSkipped: [SkipReason: Int]
+    /// Soft masks (`/SMask`) downsampled to the size of their re-encoded image (each mask once, even when shared).
+    /// Masks are not counted in `imagesRecoded` or `imagesSkipped`, which together count the images reached from the
+    /// pages.
+    public var softMasksDownsampled: Int
+    /// Soft masks left at their size although their image was downsampled: outside the one case Plume resamples
+    /// (8-bit DeviceGray, Flate or unfiltered, no /Decode other than [0 1], no /Matte), not smaller once resampled, or
+    /// unreadable. Legal (ISO 32000-1, 11.6.5.3); they only weigh more than needed. Each mask once.
+    public var softMasksKept: Int
+    /// True when qpdf reported warnings while reading the original (a damaged cross-reference table, objects at the
+    /// wrong offsets, …): the file was repaired on the way, and the output is the repaired file. The app shows it as
+    /// a note, not as an error.
+    public var repaired: Bool
     public var warnings: [String]
 
-    public init(imagesRecoded: Int = 0, imagesSkipped: [SkipReason: Int] = [:], warnings: [String] = []) {
+    public init(imagesRecoded: Int = 0, imagesSkipped: [SkipReason: Int] = [:], softMasksDownsampled: Int = 0,
+                softMasksKept: Int = 0, repaired: Bool = false, warnings: [String] = []) {
         self.imagesRecoded = imagesRecoded
         self.imagesSkipped = imagesSkipped
+        self.softMasksDownsampled = softMasksDownsampled
+        self.softMasksKept = softMasksKept
+        self.repaired = repaired
         self.warnings = warnings
     }
 }

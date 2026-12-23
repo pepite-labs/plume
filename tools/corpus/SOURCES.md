@@ -15,9 +15,11 @@ python -I -m unittest discover -s tools/corpus/tests
   gradients, shapes, strokes and noise made with Pillow. No photograph, scan or other third-party picture is used.
 - **No font is rasterised and none is embedded.** The « text » of the scans is glyph-like strokes; the real text uses
   the PDF base-14 font Helvetica by name, which every PDF reader supplies. The words are random syllables.
-- `edge-cases.pdf`, `signed.pdf` and `unsigned-signature-field.pdf` are written by `rawpdf.py`, a small standard-library PDF writer, for the objects
-  reportlab cannot produce (odd colour spaces, masks, `/Decode` arrays, shared images, Form XObjects, a signature
-  field).
+- `edge-cases.pdf`, `signed.pdf`, `unsigned-signature-field.pdf`, `smask-photo.pdf`, `damaged-xref.pdf` and
+  `truncated.pdf` are written by `rawpdf.py`, a small standard-library PDF writer, for the objects reportlab cannot
+  produce (odd colour spaces, masks, `/Decode` arrays, shared images, Form XObjects, a signature field) and for files
+  damaged on purpose.
+- `not-a-pdf.pdf` is seeded random bytes (`random.Random(20261222 + 1)`).
 - reportlab runs with `invariant=1`. Two runs on the same machine give byte-identical files. Other platforms or
   library builds may give different bytes, so tests assert the manifest's expectations, not the hashes.
 
@@ -40,9 +42,14 @@ corpus: see `requirements.txt`.
 | `vector-only.pdf` | 3 pages of shapes, curves and a bar chart, with titles | already optimised |
 | `already-optimised.pdf` | a 700×1000 px JPEG q60 drawn at about 96 dpi | already optimised |
 | `edge-cases.pdf` | 4 pages (see below) | the skip rules |
-| `encrypted.pdf` | 1 page, encrypted with a user password | refused as encrypted |
+| `encrypted.pdf` | 1 page, encrypted with a user password | refused: password required |
 | `signed.pdf` | 1 page with a signature field that has a value, `/SigFlags 3` (written by `rawpdf.py`; placeholder signature bytes, no certificate) | refused as signed |
 | `unsigned-signature-field.pdf` | the same with an empty signature field (no `/V`) and `/SigFlags 1` | not signed: must not be refused |
+| `smask-photo.pdf` | 3 pages, one 2000×1500 photo with a soft mask (8-bit DeviceGray, Flate) per page over a coloured page (written by `rawpdf.py`): a Flate RGB photo, a JPEG photo sharing its mask, a JPEG photo whose mask has `/Decode [1 0]` | soft masks downsampled with their image; a shared mask handled once; a mask outside the safe case kept (`softMasksKept`) |
+| `restricted.pdf` | 1 page, encrypted with an empty user password and an owner password (printing allowed; changes, copying and annotations denied) | opens without a password, refused as restricted |
+| `damaged-xref.pdf` | 2 pages, one 1000×750 Flate RGB photo each (written by `rawpdf.py`); every xref entry then points 7 bytes past its object (same length, valid syntax) | qpdf rebuilds the xref table while reading: compressed, and reported as repaired |
+| `truncated.pdf` | the first 40 % of a 2-page photo document written by `rawpdf.py`: the cut falls in the image data, before the page tree, the catalog and the xref table | refused as unreadable, never a crash |
+| `not-a-pdf.pdf` | 32 KiB of seeded random bytes | refused as unreadable |
 
 `edge-cases.pdf`:
 
@@ -65,11 +72,16 @@ The single source of truth for the Swift tests and the benchmark. For each file 
 
 - `kind`, `pages`, `has_text`, `images`, `bytes` and `sha256`;
 - `expected`: the outcome per preset (`screen`, `email`, `highQuality`). An outcome is `compressed`,
-  `alreadyOptimised`, `encrypted`, `signed`, or `any` when the outcome is not asserted;
+  `alreadyOptimised`, `passwordRequired`, `restricted`, `signed`, `unreadable`, or `any` when the outcome is not
+  asserted;
 - for the photo files, `screen_max_ratio`: a provisional upper bound of output size divided by input size, with the
   qpdf+ImageIO engine and the Screen preset, on the full corpus only (`small: false`);
 - for `edge-cases.pdf`: `edge_images` (name, pages, `eligible` or `skip` with its reason), `skip_counts` and
   `eligible_images`.
+- for `damaged-xref.pdf`: `repaired: true` (the report must say so) and `xref_shift`; for `truncated.pdf`:
+  `complete_bytes` (the size before the cut); `truncated.pdf` and `not-a-pdf.pdf` have `pages: 0`;
+- for `smask-photo.pdf`: `smask_images` (images with a soft mask), `smask_masks` (distinct masks), `smask_shared`
+  (masks used by more than one image) and `smask_resamplable` (masks in the safe case Plume downsamples).
 
 `--small` makes the images 4 times smaller (same files, pages and objects; `already-optimised.pdf` is unchanged).
 Use it for quick tests only.

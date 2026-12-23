@@ -6,7 +6,7 @@ import Testing
                               filters: ["DCTDecode"])
 
     func classify(_ image: ImageProperties) -> ImageDecision {
-        ImageEligibility.classify(image, preset: .screen)
+        ImageEligibility.classify(image, settings: Preset.screen.settings)
     }
 
     @Test func plainImagesAreEligible() {

@@ -1,68 +1,1160 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%@ is already optimised; nothing was saved." : {
-      "comment" : "Result line when the saving is below 5 %. The argument is the file name."
+    "%@ — %@ saved" : {
+      "comment" : "Summary line under the queue. Arguments: the counts (for example « 3 compressed, 1 already optimised, 1 not processed »), the bytes saved in all (for example « 42 MB »).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — gain : %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — %@ bespaard"
+          }
+        }
+      }
     },
-    "%@: %@ → %@ (%@). Saved as “%@”." : {
-      "comment" : "Result line after a successful compression. Arguments: file name, size before, size after, change in percent (negative), name of the new file."
+    "%@ → %@ (%@). Saved as “%@”." : {
+      "comment" : "Status line of a compressed file. Arguments: size before, size after, change in percent (negative), name of the new file.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ → %@ (%@). Enregistré sous « %@ »."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ → %@ (%@). Opgeslagen als “%@”."
+          }
+        }
+      }
+    },
+    "%lld already optimised" : {
+      "comment" : "Part of the summary line: the number of files already optimised (nothing saved).",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld already optimised"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld already optimised"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld déjà optimisé"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld déjà optimisés"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld déjà optimisés"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld al geoptimaliseerd"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld al geoptimaliseerd"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld already under the target size" : {
+      "comment" : "Part of the summary line in « Fit under N MB » mode: the number of files already under N MB (nothing saved).",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld already under the target size"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld already under the target size"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld déjà sous la taille cible"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld déjà sous la taille cible"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld déjà sous la taille cible"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld al onder de doelgrootte"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld al onder de doelgrootte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld cancelled" : {
+      "comment" : "Part of the summary line: the number of files cancelled with the Cancel button.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cancelled"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cancelled"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld annulé"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld annulés"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld annulés"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld geannuleerd"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld geannuleerd"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld compressed" : {
+      "comment" : "Part of the summary line: the number of files compressed (a new file was saved for each).",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld compressed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld compressed"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld compressé"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld compressés"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld compressés"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld gecomprimeerd"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld gecomprimeerd"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld could not reach the target size" : {
+      "comment" : "Part of the summary line in « Fit under N MB » mode: the number of files that could not fit under N MB without too much quality loss (nothing saved).",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld could not reach the target size"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld could not reach the target size"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld n’a pas pu atteindre la taille cible"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld n’ont pas pu atteindre la taille cible"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld n’ont pas pu atteindre la taille cible"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld kon de doelgrootte niet halen"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld konden de doelgrootte niet halen"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld not processed" : {
+      "comment" : "Part of the summary line: the number of files refused or failed (password, restrictions, signature, damaged file, …).",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld not processed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld not processed"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld non traité"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld non traités"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld non traités"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld niet verwerkt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld niet verwerkt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "(compressed %lld)" : {
+      "comment" : "Suffix of the compressed file's name when « (compressed) » is taken: « invoice (compressed 2).pdf ». The argument is the number (2, 3, …). No « / », no « : ».",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(compressé %lld)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(gecomprimeerd %lld)"
+          }
+        }
+      }
+    },
+    "(compressed)" : {
+      "comment" : "Suffix of the compressed file's name, with its parentheses: « invoice (compressed).pdf ». It becomes part of a file name: no « / », no « : ».",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(compressé)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(gecomprimeerd)"
+          }
+        }
+      }
+    },
+    "Already optimised; nothing was saved." : {
+      "comment" : "Status line of a file whose saving would be below 5 %.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déjà optimisé : rien n’a été enregistré."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al geoptimaliseerd; er is niets opgeslagen."
+          }
+        }
+      }
+    },
+    "Already under %@; nothing was saved." : {
+      "comment" : "Status line in « Fit under N MB » mode when the original already weighs at most N MB. The argument is the target size (for example « 10 MB »).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fait déjà moins de %@ : rien n’a été enregistré."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al kleiner dan %@; er is niets opgeslagen."
+          }
+        }
+      }
     },
     "an unexpected error occurred." : {
-      "comment" : "Reason, completes \"Plume could not process <file>: \"."
+      "comment" : "Reason, completes \"Not processed: \" in a file's status line.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "une erreur inattendue s’est produite."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "er is een onverwachte fout opgetreden."
+          }
+        }
+      }
     },
-    "Compress a PDF" : {
-      "comment" : "Accessibility label of the main window's content."
+    "Attempt %lld" : {
+      "comment" : "Status line of a file being compressed in « Fit under N MB » mode: the attempt being made (1, 2, …, at most 5).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essai %lld"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poging %lld"
+          }
+        }
+      }
     },
-    "Compressing %@…" : {
-      "comment" : "Status line while a file is being compressed. The argument is the file name."
+    "Cancel" : {
+      "comment" : "Button that stops the file being compressed and every file waiting.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuler"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuleren"
+          }
+        }
+      }
+    },
+    "Cancelled; nothing was saved." : {
+      "comment" : "Status line of a file cancelled with the Cancel button.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annulé : rien n’a été enregistré."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geannuleerd; er is niets opgeslagen."
+          }
+        }
+      }
+    },
+    "Compress PDF files" : {
+      "comment" : "Accessibility label of the main window's content.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compresser des fichiers PDF"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF-bestanden comprimeren"
+          }
+        }
+      }
     },
     "Compressing…" : {
-      "comment" : "Accessibility label of the progress indicator."
+      "comment" : "Status line of a file being compressed with a preset; also the accessibility label of its progress bar.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compression en cours…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bezig met comprimeren…"
+          }
+        }
+      }
     },
-    "Drop a PDF here" : {
-      "comment" : "Text of the large drop area of the main window."
+    "Compression" : {
+      "comment" : "Accessibility label of the mode picker (Screen, E-mail, High quality, Fit under…); not shown.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compression"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compressie"
+          }
+        }
+      }
+    },
+    "Compression in progress — quit anyway?" : {
+      "comment" : "Title of the alert shown when the user quits Plume while files are waiting or being compressed.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compression en cours — quitter quand même ?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bezig met comprimeren — toch stoppen?"
+          }
+        }
+      }
+    },
+    "Could not reach %@ without too much quality loss; the smallest acceptable result is %@. Nothing was saved." : {
+      "comment" : "Status line in « Fit under N MB » mode when even the strongest acceptable setting does not fit. Arguments: the target size (for example « 10 MB »), the smallest size Plume reached above its quality floor.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’atteindre %@ sans trop perdre en qualité ; le plus petit résultat acceptable est de %@. Rien n’a été enregistré."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is niet haalbaar zonder te veel kwaliteitsverlies; het kleinste aanvaardbare resultaat is %@. Er is niets opgeslagen."
+          }
+        }
+      }
+    },
+    "Custom…" : {
+      "comment" : "Item of the size menu of the « Fit under… » mode: shows a field to type a size in megabytes (1 to 2000).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autre…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aangepast…"
+          }
+        }
+      }
+    },
+    "Drop PDF files here" : {
+      "comment" : "Text of the drop area of the main window (large while the queue is empty, a strip above the queue afterwards).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déposer des fichiers PDF ici"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep PDF-bestanden hierheen"
+          }
+        }
+      }
     },
     "E-mail" : {
-      "comment" : "Quality preset: stronger compression, for sending by e-mail."
+      "comment" : "Quality preset: stronger compression, for sending by e-mail.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E-mail"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E-mail"
+          }
+        }
+      }
+    },
+    "Files" : {
+      "comment" : "Accessibility label of the list of queued files.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichiers"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestanden"
+          }
+        }
+      }
+    },
+    "Fit under…" : {
+      "comment" : "Mode picker: compress each file to fit under a size chosen in the menu next to it (10, 20, 25 MB or a custom size).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moins de…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleiner dan…"
+          }
+        }
+      }
     },
     "High quality" : {
-      "comment" : "Quality preset: gentler compression."
+      "comment" : "Quality preset: gentler compression.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haute qualité"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoge kwaliteit"
+          }
+        }
+      }
+    },
+    "MB" : {
+      "comment" : "Unit after the custom target size field, used only if the size format gives no unit (the app normally takes the unit from the same format as the menu's sizes): megabytes (1 MB = 1 000 000 bytes).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MB"
+          }
+        }
+      }
+    },
+    "Not processed: %@" : {
+      "comment" : "Status line of a refused or failed file. The argument is a reason (one of the \"Reason\" strings), which starts in lower case.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non traité : %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niet verwerkt: %@"
+          }
+        }
+      }
+    },
+    "Note: the original file was damaged; Plume repaired it in the compressed copy." : {
+      "comment" : "Added after the result line when the original was damaged and qpdf repaired it while reading it. Not an error.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remarque : le fichier d’origine était endommagé ; Plume l’a réparé dans la copie compressée."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opmerking: het originele bestand was beschadigd; Plume heeft het in de gecomprimeerde kopie hersteld."
+          }
+        }
+      }
+    },
+    "Open" : {
+      "comment" : "Button in a file's row that opens the compressed copy.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Openen"
+          }
+        }
+      }
+    },
+    "Opens the compressed copy in its default app." : {
+      "comment" : "Accessibility hint of the Open button in a file's row.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre la copie compressée dans l’app par défaut."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opent de gecomprimeerde kopie in de standaardapp."
+          }
+        }
+      }
     },
     "Open…" : {
-      "comment" : "Button that opens a file chooser to pick a PDF."
+      "comment" : "Button that opens a file chooser to pick one or more PDF files.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Openen…"
+          }
+        }
+      }
     },
-    "Or click to choose a PDF file." : {
-      "comment" : "Accessibility hint of the drop area: clicking it opens the file chooser."
+    "Or click to choose PDF files." : {
+      "comment" : "Accessibility hint of the drop area: clicking it opens the file chooser.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ou cliquer pour choisir des fichiers PDF."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Of klik om PDF-bestanden te kiezen."
+          }
+        }
+      }
     },
-    "Plume could not process %@: %@" : {
-      "comment" : "Result line after an error. Arguments: file name, reason (one of the \"reason\" strings)."
+    "Plume" : {
+      "comment" : "Title of the main window: the app's name, not translated.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume"
+          }
+        }
+      }
     },
-    "Quality" : {
-      "comment" : "Label of the quality preset picker."
+    "Quit" : {
+      "comment" : "Button of the quit alert that cancels the queue and quits Plume.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        }
+      }
     },
     "Screen" : {
-      "comment" : "Quality preset (default): for reading on screen."
+      "comment" : "Quality preset (default): for reading on screen.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écran"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scherm"
+          }
+        }
+      }
     },
     "Show in Finder" : {
-      "comment" : "Button that reveals the compressed file in the Finder."
+      "comment" : "Button in a file's row that reveals the compressed copy in the Finder.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher dans le Finder"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toon in Finder"
+          }
+        }
+      }
     },
-    "the file could not be read as a PDF." : {
-      "comment" : "Reason, completes \"Plume could not process <file>: \"."
+    "Size in megabytes" : {
+      "comment" : "Label and placeholder of the field where a custom target size is typed, in megabytes.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taille en mégaoctets"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grootte in megabytes"
+          }
+        }
+      }
+    },
+    "Stops the file being compressed and the files waiting." : {
+      "comment" : "Accessibility hint of the Cancel button.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrête la compression en cours et annule les fichiers en attente."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopt het comprimeren van het huidige bestand en annuleert de wachtende bestanden."
+          }
+        }
+      }
+    },
+    "Target size" : {
+      "comment" : "Accessibility label of the size menu of the « Fit under… » mode (its value is the size, for example « 10 MB »).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taille cible"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doelgrootte"
+          }
+        }
+      }
+    },
+    "Target size:" : {
+      "comment" : "Visible label before the size menu of the « Fit under… » mode.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taille cible :"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doelgrootte:"
+          }
+        }
+      }
+    },
+    "The file being compressed and the files waiting will be cancelled; nothing will be saved for them." : {
+      "comment" : "Text of the alert shown when the user quits Plume while files are waiting or being compressed.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le fichier en cours de compression et les fichiers en attente seront annulés ; rien ne sera enregistré pour eux."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het bestand dat nu wordt gecomprimeerd en de wachtende bestanden worden geannuleerd; er wordt niets voor opgeslagen."
+          }
+        }
+      }
     },
     "the file is digitally signed, and compressing it would invalidate the signature." : {
-      "comment" : "Reason, completes \"Plume could not process <file>: \"."
+      "comment" : "Reason, completes \"Not processed: \" in a file's status line.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le fichier est signé numériquement ; le compresser invaliderait la signature."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "het bestand is digitaal ondertekend; comprimeren zou de handtekening ongeldig maken."
+          }
+        }
+      }
     },
-    "the file is protected by a password or encrypted." : {
-      "comment" : "Reason, completes \"Plume could not process <file>: \"."
+    "the file is encrypted by its author, so Plume leaves it as it is." : {
+      "comment" : "Reason, completes \"Not processed: \" in a file's status line. The file opens without a password but is encrypted, usually with restrictions set by its author (an owner password with permissions).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le fichier est chiffré par son auteur, Plume le laisse donc tel quel."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "het bestand is door de maker versleuteld, dus Plume laat het ongewijzigd."
+          }
+        }
+      }
+    },
+    "the file is not a PDF, or it is too damaged to be read." : {
+      "comment" : "Reason, completes \"Not processed: \" in a file's status line. The file is not a PDF, or it is damaged beyond repair.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le fichier n’est pas un PDF, ou il est trop endommagé pour être lu."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "het bestand is geen PDF of is te zwaar beschadigd om te lezen."
+          }
+        }
+      }
+    },
+    "the file needs a password to open. Plume does not open password-protected files." : {
+      "comment" : "Reason, completes \"Not processed: \" in a file's status line. The file needs a password to open (it is encrypted with a user password).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "il faut un mot de passe pour ouvrir le fichier. Plume n’ouvre pas les fichiers protégés par mot de passe."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "het bestand vereist een wachtwoord om te openen. Plume opent geen bestanden die met een wachtwoord zijn beveiligd."
+          }
+        }
+      }
     },
     "the result could not be saved next to the original." : {
-      "comment" : "Reason, completes \"Plume could not process <file>: \"."
+      "comment" : "Reason, completes \"Not processed: \" in a file's status line.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le résultat n’a pas pu être enregistré à côté de l’original."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "het resultaat kon niet naast het origineel worden opgeslagen."
+          }
+        }
+      }
     },
     "the result did not pass the safety check, so nothing was saved." : {
-      "comment" : "Reason, completes \"Plume could not process <file>: \"."
+      "comment" : "Reason, completes \"Not processed: \" in a file's status line.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le résultat a échoué au contrôle de sécurité, donc rien n’a été enregistré."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "het resultaat heeft de veiligheidscontrole niet doorstaan, dus er is niets opgeslagen."
+          }
+        }
+      }
     },
     "there are too many compressed copies next to the original." : {
-      "comment" : "Reason, completes \"Plume could not process <file>: \"."
+      "comment" : "Reason, completes \"Not processed: \" in a file's status line.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "il y a trop de copies compressées à côté de l’original."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "er staan te veel gecomprimeerde kopieën naast het origineel."
+          }
+        }
+      }
+    },
+    "Waiting…" : {
+      "comment" : "Status line of a file waiting for its turn in the queue.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wachten…"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

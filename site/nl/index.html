@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plume — maak PDF-bestanden lichter op je Mac</title>
+  <meta name="description" content="Plume is een gratis opensource-app voor de Mac die PDF’s met scans en foto’s lichter maakt, volledig offline.">
+  <link rel="alternate" hreflang="en" href="../">
+  <link rel="alternate" hreflang="fr" href="../fr/">
+  <link rel="alternate" hreflang="nl" href="./">
+  <link rel="alternate" hreflang="x-default" href="../">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../favicon.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+</head>
+<body>
+  <a class="skip" href="#main">Naar de inhoud</a>
+  <header class="site">
+    <img src="../icon.svg" alt="" width="72" height="72">
+    <div>
+      <h1>Plume</h1>
+      <p>Maak PDF-bestanden lichter op je Mac</p>
+    </div>
+    <nav class="languages" aria-label="Taal">
+      <ul>
+        <li><a href="../" hreflang="en" lang="en">English</a></li>
+        <li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li>
+        <li><a href="./" hreflang="nl" lang="nl" aria-current="page">Nederlands</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <p>Plume is een kleine, gratis opensource-app voor de Mac die PDF-bestanden lichter maakt. De app is bedoeld voor
+      PDF’s vol scans, foto’s die met een telefoon zijn gemaakt en afbeeldingen in hoge resolutie, die op het scherm worden gelezen of
+      per e-mail worden verstuurd.</p>
+
+    <figure>
+      <img src="../screenshot-nl.png" alt="Het venster van Plume: een gecomprimeerd PDF-bestand met het resultaat, en de
+        keuze van de compressiemodus.">
+      <figcaption>Een gecomprimeerde PDF in het venster van Plume.</figcaption>
+    </figure>
+
+    <h2>Wat Plume doet</h2>
+    <ul>
+      <li><strong>Verkleint de afbeeldingen, laat de rest ongemoeid.</strong> De afbeeldingen in de PDF worden
+        teruggebracht tot een resolutie die op het scherm scherp blijft en opnieuw als JPEG opgeslagen; tekst,
+        tekeningen, links en formulieren blijven zoals ze zijn.</li>
+      <li><strong>Nooit groter, nooit overschreven.</strong> Het resultaat wordt naast het origineel opgeslagen als
+        <code>naam (gecomprimeerd).pdf</code>; het origineel wordt nooit gewijzigd. Als de besparing te klein is,
+        wordt er niets opgeslagen en meldt Plume dat het bestand al geoptimaliseerd is.</li>
+      <li><strong>Eenvoudige modi.</strong> <em>Scherm</em> (standaard), <em>E-mail</em> (kleinere bestanden),
+        <em>Hoge kwaliteit</em> (lichtere compressie) en <em>Kleiner dan…</em> 10, 20, 25 MB of een grootte naar keuze.</li>
+      <li><strong>Duidelijke meldingen.</strong> Bestanden die een wachtwoord vereisen, door de maker zijn beperkt,
+        digitaal zijn ondertekend of niet leesbaar zijn, blijven ongewijzigd, met de reden erbij.</li>
+      <li><strong>In het Nederlands, Engels en Frans</strong>, in de taal van je Mac.</li>
+    </ul>
+
+    <h2 id="downloaden">Downloaden</h2>
+    <div class="download">
+      <p><a class="button" href="https://github.com/pepite-labs/plume/releases/latest">Plume downloaden</a></p>
+      <p class="note">De eerste testversie komt binnenkort: zolang die niet gepubliceerd is, staat er via deze link
+        nog niets te downloaden.</p>
+      <p>De download is een schijfkopie, <code>Plume-0.1.0-arm64.dmg</code>, met de SHA-256-controlesom in
+        <code>Plume-0.1.0-arm64.dmg.sha256</code>.</p>
+    </div>
+
+    <h2 id="controleren">De download controleren (SHA-256)</h2>
+    <p>De SHA-256-controlesom is een vingerafdruk van het bestand. Als de vingerafdruk van het gedownloade bestand
+      dezelfde is als die ernaast gepubliceerd is, is het bestand volledig en ongewijzigd aangekomen.</p>
+    <p>Download beide bestanden naar dezelfde map, open Terminal (druk op ⌘-spatie, typ Terminal en druk op Return)
+      en typ:</p>
+    <pre tabindex="0"><code>cd ~/Downloads
+shasum -a 256 -c Plume-0.1.0-arm64.dmg.sha256</code></pre>
+    <p>Terminal antwoordt <code>Plume-0.1.0-arm64.dmg: OK</code>. Elk ander antwoord betekent dat het bestand
+      beschadigd is: open het niet en download het opnieuw. Je kunt ook <code>shasum -a 256 Plume-0.1.0-arm64.dmg</code>
+      typen en het lange getal dat verschijnt vergelijken met dat in het bestand <code>.sha256</code>.</p>
+
+    <h2 id="installeren">Installeren en de eerste keer openen</h2>
+    <p>Deze testversie is niet door Apple ondertekend, dus de eerste keer blokkeert macOS de app. Je hoeft de app maar
+      één keer toe te staan, zoals beschreven in de handleiding van Apple
+      <a href="https://support.apple.com/nl-nl/guide/mac-help/mh40616/mac">Een app op de Mac openen die afkomstig is
+        van een onbekende ontwikkelaar</a>.</p>
+    <ol>
+      <li>Open de schijfkopie en sleep Plume naar Applications (de map Apps).</li>
+      <li>Open Plume vanuit de map Apps. macOS meldt dat de app niet kan worden geopend: klik op Gereed — niet op
+        Verplaats naar prullenmand.</li>
+      <li>Kies Apple-menu ▸ Systeeminstellingen ▸ Privacy en beveiliging en scrol omlaag naar Beveiliging.</li>
+      <li>Klik op Open toch naast de melding over Plume. De knop blijft ongeveer een uur zichtbaar nadat je de app
+        probeerde te openen.</li>
+      <li>Bevestig met je inlogwachtwoord (of Touch ID); als macOS het opnieuw vraagt, klik je op Open toch. Daarna kun
+        je Plume openen zoals elke andere app.</li>
+    </ol>
+
+    <h2 id="finder">In de Finder</h2>
+    <p>Selecteer een of meer PDF-bestanden in de Finder en kies <strong>Comprimeren met Plume</strong>. Afhankelijk van
+      de macOS-versie staat dit onderdeel in het contextmenu onder <strong>Snelle taken</strong> of
+      <strong>Voorzieningen</strong>, of in het Finder-menu ▸ <strong>Voorzieningen</strong>. Plume wordt geopend en
+      comprimeert de bestanden met de modus die het laatst in het venster is gekozen.</p>
+    <p>Ontbreekt het onderdeel? Zet Plume in de map Apps en open de app één keer. Kies daarna
+      Systeeminstellingen ▸ Toetsenbord ▸ Toetscombinaties… ▸ Voorzieningen ▸ Bestanden en mappen en vink
+      <strong>Comprimeren met Plume</strong> aan. Je kunt PDF’s ook openen via Open met ▸ Plume, of ze naar het
+      Plume-symbool in het Dock slepen.</p>
+
+    <h2 id="systeemvereisten">Systeemvereisten</h2>
+    <p>macOS 14 Sonoma of nieuwer, op een Mac met Apple silicon (M1 of nieuwer).</p>
+
+    <h2 id="privacy">Privacy</h2>
+    <p>Plume bevat geen netwerkcode: de app maakt nooit verbinding met internet, verstuurt geen telemetrie en zoekt
+      nooit naar updates. Je bestanden verlaten je Mac nooit. Nieuwe versies download je zelf via deze pagina.</p>
+
+    <h2 id="licentie">Licentie en broncode</h2>
+    <p>Plume is vrije software, onder de GNU General Public License, versie 3 of later (GPL-3.0-or-later). De broncode,
+      de licenties van de onderdelen die Plume gebruikt en de manier waarop de app wordt gebouwd, staan op
+      <a href="https://github.com/pepite-labs/plume">github.com/pepite-labs/plume</a>.</p>
+  </main>
+
+  <footer>
+    <p>© 2026 The Plume authors · GPL-3.0-or-later · Ontwikkeld met de hulp van Claude (Anthropic).</p>
+  </footer>
+</body>
+</html>

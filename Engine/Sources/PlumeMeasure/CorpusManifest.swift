@@ -8,7 +8,8 @@ public struct CorpusManifest: Decodable, Sendable {
         public var pages: Int
         public var hasText: Bool
         public var images: Int
-        /// The expected outcome per preset raw value: "compressed", "alreadyOptimised", "encrypted", "signed", "any".
+        /// The expected outcome per preset raw value: "compressed", "alreadyOptimised", "passwordRequired",
+        /// "restricted", "signed", "unreadable", "any".
         public var expected: [String: String]
         public var bytes: Int
         /// Provisional upper bound of bytes out / bytes in with the qpdf+ImageIO engine and the Screen preset.
@@ -17,6 +18,14 @@ public struct CorpusManifest: Decodable, Sendable {
         public var skipCounts: [String: Int]?
         /// edge-cases.pdf: images that pass the eligibility rules.
         public var eligibleImages: Int?
+        /// The generated images' pixel size [width, height], for the files made of same-sized images.
+        public var imagePx: [Int]?
+        /// smask-photo.pdf: images with a soft mask, distinct masks, and masks in the safe case Plume downsamples.
+        public var smaskImages: Int?
+        public var smaskMasks: Int?
+        public var smaskResamplable: Int?
+        /// damaged-xref.pdf: true when qpdf must repair the file while reading it (`CompressionReport.repaired`).
+        public var repaired: Bool?
 
         enum CodingKeys: String, CodingKey {
             case kind, pages, images, expected, bytes
@@ -24,6 +33,11 @@ public struct CorpusManifest: Decodable, Sendable {
             case screenMaxRatio = "screen_max_ratio"
             case skipCounts = "skip_counts"
             case eligibleImages = "eligible_images"
+            case imagePx = "image_px"
+            case smaskImages = "smask_images"
+            case smaskMasks = "smask_masks"
+            case smaskResamplable = "smask_resamplable"
+            case repaired
         }
     }
 

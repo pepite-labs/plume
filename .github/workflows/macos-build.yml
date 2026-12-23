@@ -2,7 +2,8 @@
 # Reusable macOS job, called by ci.yml (Intel runner, blocking) and ci-arm64.yml (Apple silicon, non-blocking).
 # It builds the pinned qpdf xcframework for the given architectures, runs the SwiftPM engine tests on the generated
 # corpus and the XCUITest (accessibility audit, screenshots) natively on the runner, then builds the ad-hoc signed
-# Release app for arm64 only (product decision P2). Only GitHub-owned actions, pinned by full commit SHA; no secrets.
+# Release app for arm64 only (product decision P2) and packs it into the testers' disk image
+# (tools/dmg/make-dmg.sh). Only GitHub-owned actions, pinned by full commit SHA; no secrets.
 name: macos-build
 
 on:
@@ -115,6 +116,23 @@ jobs:
           diff -r licenses/qpdf Engine/Vendor/licenses/qpdf
           diff -r licenses/libjpeg-turbo Engine/Vendor/licenses/libjpeg-turbo
 
+      # Python first: the app icon is drawn before the project is generated.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install the pinned Python dependencies (corpus and icon)
+        run: >-
+          python -m pip install --require-hashes --only-binary :all:
+          -r tools/corpus/requirements.txt
+
+      # The PNGs of App/Assets.xcassets/AppIcon.appiconset are generated, never committed.
+      - name: Draw the app icon
+        run: |
+          python -I tools/icon/make_icon.py
+          git diff --exit-code -- App/Assets.xcassets/AppIcon.appiconset/Contents.json
+          ls -l App/Assets.xcassets/AppIcon.appiconset
+
       - name: Generate the Xcode project (XcodeGen, checksum verified)
         run: |
           zip="$RUNNER_TEMP/xcodegen.zip"
@@ -124,14 +142,8 @@ jobs:
           unzip -q -o "$zip" -d "$RUNNER_TEMP"
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec project.yml
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
       - name: Generate the test corpus
         run: |
-          python -m pip install --require-hashes --only-binary :all: \
-            -r tools/corpus/requirements.txt
           python -I tools/corpus/make_corpus.py --out "$RUNNER_TEMP/corpus"
           ls -l "$RUNNER_TEMP/corpus"
 
@@ -139,7 +151,9 @@ jobs:
         env:
           PLUME_CORPUS_DIR: ${{ runner.temp }}/corpus
           PLUME_REQUIRE_CORPUS: "1"
-        run: swift test --package-path Engine
+        # No parallel test execution: the 300-dpi fidelity renders of the corpus tests made the Intel runner stop
+        # answering (« lost communication with the server », run 51333962124).
+        run: swift test --package-path Engine --no-parallel
 
       - name: Allow UI automation without a prompt
         run: sudo automationmodetool enable-automationmode-without-authentication || true
@@ -171,9 +185,10 @@ jobs:
           pgrep -lf iconservices || true
 
       - name: UI tests (XCUITest, accessibility audit, screenshots)
+        id: uitests
         env:
           # xcodebuild passes TEST_RUNNER_<name> to the test runner as <name>. The runner may be sandboxed: the
-          # input file is prepared here, and the test only launches the app on it and checks the result.
+          # input files are prepared here, and the tests only launch the app on them and check the results.
           TEST_RUNNER_PLUME_UITEST_DIR: ${{ runner.temp }}/uitest
           TEST_RUNNER_PLUME_CORPUS_DIR: ${{ runner.temp }}/corpus
           TEST_RUNNER_PLUME_REQUIRE_CORPUS: "1"
@@ -186,12 +201,39 @@ jobs:
           fi
           rm -rf "$RUNNER_TEMP/uitest"
           mkdir -p "$RUNNER_TEMP/uitest"
-          cp "$RUNNER_TEMP/corpus/phone-photos.pdf" "$RUNNER_TEMP/uitest/"
+          # One folder per test (PlumeUITests.swift): testQueue in queue/, testCancel in cancel/,
+          # testQuitConfirmation in quit/, the French and Dutch smoke tests in fr/ and nl/.
+          mkdir -p "$RUNNER_TEMP/uitest/queue" "$RUNNER_TEMP/uitest/cancel" "$RUNNER_TEMP/uitest/quit" \
+            "$RUNNER_TEMP/uitest/fr" "$RUNNER_TEMP/uitest/nl"
+          for name in phone-photos already-optimised encrypted signed; do
+            cp "$RUNNER_TEMP/corpus/$name.pdf" "$RUNNER_TEMP/uitest/queue/"
+          done
+          for dir in fr nl quit; do
+            cp "$RUNNER_TEMP/corpus/phone-photos.pdf" "$RUNNER_TEMP/uitest/$dir/"
+          done
+          for name in mixed-text-photos scan-colour-300dpi scan-grey-300dpi; do
+            cp "$RUNNER_TEMP/corpus/$name.pdf" "$RUNNER_TEMP/uitest/cancel/"
+          done
+          ls -lR "$RUNNER_TEMP/uitest"
+          # Own derived-data folder: the catalog drift check below reads the build's .stringsdata files there.
           xcodebuild test -project Plume.xcodeproj -scheme Plume -configuration Debug \
             -destination "platform=macOS,arch=${TEST_ARCH}" \
+            -derivedDataPath "$RUNNER_TEMP/dd-debug" \
             -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
             ${retries[@]+"${retries[@]}"} \
             CODE_SIGN_IDENTITY=-
+
+      # The keys the compiler extracted from the app's code (SWIFT_EMIT_LOC_STRINGS) must all be in the catalog, so
+      # that no new string ships untranslated. Also after a failed UI test (the build may still have run); skipped
+      # when the job failed before the UI tests, so that it never reports a build that did not happen.
+      # continue-on-error: remove once it has passed on both jobs (Intel and arm64).
+      - name: String catalog drift (keys in the code, missing from the catalog)
+        if: ${{ !cancelled() && (success() || steps.uitests.conclusion == 'failure') }}
+        continue-on-error: true
+        run: |
+          xcrun --find xcstringstool || true
+          python -I tools/l10n/check_drift.py --catalog App/Localizable.xcstrings \
+            --build-root "$RUNNER_TEMP/dd-debug/Build/Intermediates.noindex" --target Plume
 
       - name: Export the UI test screenshots
         if: always()
@@ -204,6 +246,7 @@ jobs:
           ls -l "$RUNNER_TEMP/screens"
 
       - name: Build the ad-hoc signed Release app (arm64 only)
+        id: release
         run: |
           xcodebuild build -project Plume.xcodeproj -scheme Plume -configuration Release \
             -destination 'generic/platform=macOS' \
@@ -224,10 +267,231 @@ jobs:
                    licenses/libjpeg-turbo/LICENSE.md licenses/libjpeg-turbo/README.ijg; do
             cmp "$f" "$res/$f"
           done
-          mkdir -p "$RUNNER_TEMP/dist"
-          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/dist/Plume-M0-adhoc-arm64.zip"
-          cd "$RUNNER_TEMP/dist"
-          shasum -a 256 Plume-M0-adhoc-arm64.zip | tee Plume-M0-adhoc-arm64.zip.sha256
+          # The app ships in English, French and Dutch (product decision P7).
+          ls -d "$res"/*.lproj
+          for lang in fr nl; do
+            dir="$res/$lang.lproj"
+            if [ ! -s "$dir/Localizable.strings" ] && [ ! -s "$dir/Localizable.stringsdict" ]; then
+              echo "::error::$lang.lproj with Localizable.strings(dict) is missing from the Release app"
+              exit 1
+            fi
+            ls -l "$dir"
+          done
+          # Product decision P11: the Services entry, « Open With » and the languages come from the partial
+          # App/Info.plist, merged by Xcode with the generated keys.
+          plist="$app/Contents/Info.plist"
+          item="$(plutil -extract NSServices.0.NSMenuItem.default raw "$plist")"
+          echo "Services entry: $item"
+          if [ "$item" != "Compress with Plume" ]; then
+            echo "::error::NSServices menu item is '$item', expected 'Compress with Plume'"
+            exit 1
+          fi
+          for key in NSServices.0.NSMessage NSServices.0.NSPortName NSServices.0.NSSendFileTypes.0 \
+                     CFBundleDocumentTypes.0.CFBundleTypeRole CFBundleDocumentTypes.0.LSHandlerRank \
+                     CFBundleDocumentTypes.0.LSItemContentTypes.0 CFBundleLocalizations.2 \
+                     CFBundleIdentifier CFBundleShortVersionString; do
+            value="$(plutil -extract "$key" raw "$plist")"  # fails the step when the key is missing
+            echo "$key = $value"
+          done
+          plutil -extract NSServices.0.NSRequiredContext xml1 -o - "$plist" > /dev/null
+          # The localised Services name (ServicesMenu.xcstrings, compiled to ServicesMenu.strings).
+          for pair in "fr:Compresser avec Plume" "nl:Comprimeren met Plume"; do
+            lang="${pair%%:*}"
+            expected="${pair#*:}"
+            got="$(plutil -extract "Compress with Plume" raw "$res/$lang.lproj/ServicesMenu.strings" || true)"
+            echo "$lang.lproj/ServicesMenu.strings: $got"
+            if [ "$got" != "$expected" ]; then
+              echo "::error::$lang.lproj/ServicesMenu.strings gives '$got', expected '$expected'"
+              exit 1
+            fi
+          done
+          ls -l "$res/en.lproj" || true
+          # The document type's name (« Open With », Get Info), from InfoPlist.xcstrings: CFBundleTypeName's value is
+          # its key in InfoPlist.strings.
+          for pair in "fr:Document PDF" "nl:PDF-document"; do
+            lang="${pair%%:*}"
+            expected="${pair#*:}"
+            got="$(plutil -extract "PDF document" raw "$res/$lang.lproj/InfoPlist.strings" || true)"
+            echo "$lang.lproj/InfoPlist.strings: $got"
+            if [ "$got" != "$expected" ]; then
+              echo "::error::$lang.lproj/InfoPlist.strings gives '$got', expected '$expected'"
+              exit 1
+            fi
+          done
+          # The generated icon is in the bundle.
+          icon="$(plutil -extract CFBundleIconName raw "$plist" || true)"
+          echo "CFBundleIconName = $icon"
+          ls -l "$res/Assets.car" "$res"/*.icns || true
+          if [ "$icon" != AppIcon ] || [ ! -s "$res/Assets.car" ]; then
+            echo "::error::the app icon (AppIcon in Assets.car) is missing from the Release app"
+            exit 1
+          fi
+          assets="$(xcrun assetutil --info "$res/Assets.car")"
+          if ! grep -q '"AppIcon"' <<< "$assets"; then
+            echo "::error::Assets.car has no AppIcon"
+            exit 1
+          fi
+          version="$(plutil -extract CFBundleShortVersionString raw "$plist")"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::CFBundleShortVersionString '$version' is not x.y.z"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+
+      # The testers' download (product decisions P9 and P10): an unsigned disk image with the app, a link to
+      # /Applications and the « Open Anyway » steps; verified, mounted read-only and checked by the script.
+      - name: Build the disk image
+        env:
+          APP: ${{ steps.release.outputs.app }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          bash tools/dmg/make-dmg.sh "$APP" "$RUNNER_TEMP/dist" "$VERSION"
+          ls -l "$RUNNER_TEMP/dist"
+
+      # Apple silicon only (the Release app is arm64): the app from the mounted image opens a corpus file given as a
+      # document, as « Open With » does, and saves its compressed copy; then it quits (the queue is idle by then, so
+      # no confirmation). The Release app has no UI-test hooks (-PlumeUITestOpen is a Debug flag), hence the
+      # document. Best effort.
+      - name: Smoke test of the disk image (open the app from it)
+        if: inputs.test-arch == 'arm64'
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          dmg="$RUNNER_TEMP/dist/Plume-${VERSION}-arm64.dmg"
+          mnt="$RUNNER_TEMP/dmg-smoke"
+          work="$RUNNER_TEMP/dmg-smoke-files"
+          rm -rf "$work"
+          mkdir -p "$mnt" "$work"
+          cp "$RUNNER_TEMP/corpus/phone-photos.pdf" "$work/"
+          hdiutil attach "$dmg" -readonly -nobrowse -noautoopen -mountpoint "$mnt"
+          # shellcheck disable=SC2329  # invoked by the EXIT trap
+          cleanup() {
+            pkill -x Plume || true
+            hdiutil detach "$mnt" -force -quiet || true
+          }
+          trap cleanup EXIT
+          pkill -x Plume || true
+          defaults delete io.github.pepite-labs.plume 2> /dev/null || true
+          open -W -n -a "$mnt/Plume.app" "$work/phone-photos.pdf" &
+          opener=$!
+          result=failed
+          for second in $(seq 1 180); do
+            if [ -s "$work/phone-photos (compressed).pdf" ]; then
+              result=ok
+              echo "compressed copy after ${second} s"
+              break
+            fi
+            sleep 1
+          done
+          ls -l "$work"
+          sleep 2
+          osascript -e 'with timeout of 20 seconds' \
+            -e 'tell application id "io.github.pepite-labs.plume" to quit' -e 'end timeout' || true
+          for _ in $(seq 1 30); do
+            kill -0 "$opener" 2> /dev/null || break
+            sleep 1
+          done
+          if kill -0 "$opener" 2> /dev/null; then
+            echo "::warning::Plume did not quit within 30 s"
+            result=failed
+          fi
+          echo "Disk image smoke test: $result"
+          [ "$result" = ok ]
+
+      # Product decision P11, end to end on the Intel runner (the arm64 Release app cannot run there): the x86_64
+      # Debug app of the UI tests goes to /Applications, Launch Services and the pasteboard server (pbs) register its
+      # Services entry, and NSPerformService sends a corpus file to it, as the Finder does; the compressed copy must
+      # appear next to it. Best effort: continue-on-error until it has passed twice.
+      - name: Services entry end to end (Debug app, x86_64)
+        if: inputs.test-arch == 'x86_64'
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          src="$RUNNER_TEMP/dd-debug/Build/Products/Debug/Plume.app"
+          dest=/Applications/Plume.app
+          services=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework
+          lsregister="$services/Support/lsregister"
+          pbs=/System/Library/CoreServices/pbs
+          # shellcheck disable=SC2329  # invoked by the EXIT trap
+          cleanup() {
+            pkill -x Plume || true
+            "$lsregister" -u "$dest" || true
+            sudo rm -rf "$dest"
+          }
+          trap cleanup EXIT
+          pkill -x Plume || true
+          # The UI tests leave their last mode in the app's defaults: the service must use the default « Screen ».
+          defaults delete io.github.pepite-labs.plume 2> /dev/null || true
+          sudo rm -rf "$dest"
+          sudo ditto "$src" "$dest"
+          "$lsregister" -f "$dest"
+          "$pbs" -help 2>&1 | head -40 || true
+          found=no
+          for attempt in 1 2 3 4 5 6; do
+            "$pbs" -update || true
+            dump="$("$pbs" -dump 2>&1 || true)"
+            if grep -q "Compress with Plume" <<< "$dump"; then
+              found=yes
+              break
+            fi
+            echo "attempt $attempt: « Compress with Plume » not in the pbs dump yet"
+            sleep 5
+          done
+          "$pbs" -dump 2>&1 | grep -n -B3 -A12 "Compress with Plume" || true
+          echo "Services entry registered: $found"
+          work="$RUNNER_TEMP/service"
+          rm -rf "$work"
+          mkdir -p "$work"
+          cp "$RUNNER_TEMP/corpus/phone-photos.pdf" "$work/"
+          cat > "$RUNNER_TEMP/perform-service.swift" << 'EOF'
+          import AppKit
+
+          // Sends the file given as the first argument to the « Compress with Plume » service, as the Finder does.
+          _ = NSApplication.shared
+          let url = URL(fileURLWithPath: CommandLine.arguments[1])
+          let board = NSPasteboard(name: NSPasteboard.Name("io.github.pepite-labs.plume.ci"))
+          board.clearContents()
+          board.writeObjects([url as NSURL])
+          let done = NSPerformService("Compress with Plume", board)
+          print("NSPerformService returned \(done)")
+          exit(done ? 0 : 1)
+          EOF
+          # Waits up to 120 s for the compressed copy $1; prints the time it took.
+          wait_for() {
+            for second in $(seq 1 120); do
+              if [ -s "$1" ]; then
+                echo "$(basename "$1") after ${second} s"
+                return 0
+              fi
+              sleep 1
+            done
+            return 1
+          }
+          services=failed
+          if swift "$RUNNER_TEMP/perform-service.swift" "$work/phone-photos.pdf" &&
+             wait_for "$work/phone-photos (compressed).pdf"; then
+            services=ok
+          fi
+          echo "Services: $services"
+          # « Open With ▸ Plume » and a drop on the Dock icon: both reach application(_:open:).
+          cp "$RUNNER_TEMP/corpus/phone-photos.pdf" "$work/open-with.pdf"
+          open_with=failed
+          if open -a "$dest" "$work/open-with.pdf" && wait_for "$work/open-with (compressed).pdf"; then
+            open_with=ok
+          fi
+          echo "Open With: $open_with"
+          ls -l "$work"
+          if [ "$services" = ok ] && [ "$open_with" = ok ]; then
+            exit 0
+          fi
+          echo "::warning::Services: $services, Open With: $open_with"
+          log show --last 3m --style compact \
+            --predicate 'process == "pbs" OR process == "Plume" OR subsystem == "com.apple.services"' \
+            | tail -200 || true
+          exit 1
 
       - name: Upload the UI test screenshots
         if: always()
@@ -247,10 +511,12 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      - name: Upload the ad-hoc app
+      - name: Upload the disk image
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: Plume-M0-adhoc${{ inputs.artifact-suffix }}
-          path: ${{ runner.temp }}/dist
-          retention-days: 7
+          name: Plume-${{ steps.release.outputs.version }}-dmg${{ inputs.artifact-suffix }}
+          path: |
+            ${{ runner.temp }}/dist/Plume-${{ steps.release.outputs.version }}-arm64.dmg
+            ${{ runner.temp }}/dist/Plume-${{ steps.release.outputs.version }}-arm64.dmg.sha256
+          retention-days: 14
           if-no-files-found: error

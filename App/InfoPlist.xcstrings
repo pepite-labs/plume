@@ -1,0 +1,30 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "PDF document" : {
+      "comment" : "The document type of CFBundleDocumentTypes in App/Info.plist (CFBundleTypeName; its value is its key in InfoPlist.strings): shown by « Open With » and Get Info.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF document"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Document PDF"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF-document"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

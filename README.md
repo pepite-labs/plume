@@ -1,25 +1,65 @@
 # Plume — make PDF files lighter on your Mac
 
-**Status: early development (M0 spike) — not usable yet.**
+**Status: M1 test build in progress (unsigned, for early testers), in English, French and Dutch.**
+
+Project page: <https://pepite-labs.github.io/plume/> (also [en français](https://pepite-labs.github.io/plume/fr/) and
+[in het Nederlands](https://pepite-labs.github.io/plume/nl/)).
 
 Plume is a small, free and open-source macOS app that makes PDF files lighter. It is meant for PDFs full of scans,
 phone photos and high-resolution pictures that are only ever read on screen or sent by e-mail.
 
-## What it will do
+## What it does
 
 - **Shrink the pictures, keep the rest.** The images inside the PDF are scaled down to a resolution that looks sharp
   on screen and re-saved as JPEG; text, drawings, links and forms are kept as they are. A lossless clean-up of the
   file follows.
-- **Never larger, never overwritten.** The result is saved next to the original as `name (compressed).pdf`; the
-  original is never changed. If the saving would be smaller than about 5 %, nothing is saved and Plume says the file
-  is already optimised.
-- **Three simple presets.** *Screen* (the default, about 144 dpi), *E-mail* (smaller files) and *High quality*
-  (gentler).
+- **Never larger, never overwritten.** The result is saved next to the original as `name (compressed).pdf`
+  (`name (compressé).pdf` in French, `name (gecomprimeerd).pdf` in Dutch); the original is never changed. If the
+  saving would be smaller than about 5 %, nothing is saved and Plume says the file is already optimised.
+- **Simple modes.** *Screen* (the default, about 144 dpi), *E-mail* (smaller files), *High quality* (lighter compression), and
+  *Fit under…* 10, 20, 25 MB or a size of your choice: if that size cannot be reached without too much quality loss,
+  nothing is saved and Plume gives the smallest acceptable size.
+- **Several files at once.** A queue with each file's progress and result, Show in Finder, Open, and Cancel. Files
+  that need a password, are restricted by their author, are digitally signed or cannot be read are left alone, with
+  the reason.
+
+## Download and install
+
+The download is a disk image, `Plume-<version>-arm64.dmg`, on the
+[Releases page](https://github.com/pepite-labs/plume/releases/latest) (the first test build is coming soon), with
+its SHA-256 checksum in `Plume-<version>-arm64.dmg.sha256`. To check it, put both files in the same folder and run
+`shasum -a 256 -c Plume-<version>-arm64.dmg.sha256` in Terminal: it must answer `OK`.
+
+1. Open the disk image and drag Plume onto the Applications folder.
+2. The test build is not signed by Apple, so macOS blocks it the first time: open Plume, click Done — not Move to
+   Trash — then choose Apple menu ▸ System Settings ▸ Privacy & Security, scroll down to Security and click **Open
+   Anyway** (for about an hour after the first try). Confirm with your login password (or Touch ID); if macOS asks
+   again, click **Open Anyway**. See Apple's guide
+   [Open a Mac app from an unknown developer](https://support.apple.com/guide/mac-help/mh40616/mac).
+
+The disk image also holds these steps, in English, French and Dutch (« Read me - Lisez-moi - Leesmij.txt »).
+
+## In the Finder
+
+Select one or more PDF files in the Finder, then choose **Compress with Plume** (« Compresser avec Plume » in French,
+« Comprimeren met Plume » in Dutch). Depending on the version of macOS, the entry is in the right-click menu under
+**Quick Actions** or **Services**, or in the Finder menu ▸ **Services**. Plume opens and compresses the files with the
+mode last chosen in its window.
+
+If the entry is missing: move Plume to the Applications folder and open it once, then check **System Settings ▸
+Keyboard ▸ Keyboard Shortcuts… ▸ Services ▸ Files and Folders** and tick « Compress with Plume ».
+
+Plume also takes PDFs from **Open With ▸ Plume** and from a drop on its Dock icon.
+
+## Languages
+
+English, French and Dutch: Plume follows the language of your Mac (System Settings ▸ General ▸ Language & Region),
+and shows sizes and numbers the way your region writes them. The project page exists in the same three languages.
 
 ## Privacy
 
-Plume works fully offline: no network access, no telemetry, no automatic update check. Your files never leave your
-Mac.
+Plume contains no network code: it never connects to the internet, sends no telemetry and never checks for updates.
+Your files never leave your Mac.
 
 ## Requirements
 
@@ -31,12 +71,22 @@ Today the app is built and tested only by continuous integration (GitHub Actions
 Xcode:
 
 1. `tools/qpdf/build-qpdf.sh <work dir>` builds the pinned qpdf and libjpeg-turbo static libraries;
-2. `xcodegen generate` creates the Xcode project from `project.yml`;
-3. open `Plume.xcodeproj`.
+2. `python -I tools/icon/make_icon.py` draws the app icon into `App/Assets.xcassets/AppIcon.appiconset` (Pillow, from
+   `tools/corpus/requirements.txt`; the PNGs are not committed);
+3. `xcodegen generate` creates the Xcode project from `project.yml`;
+4. open `Plume.xcodeproj`.
 
-The PDF test corpus is generated by a script under `tools/corpus/`; no PDF is ever committed. The engine comparison
-(`swift run --package-path Engine plume-bench --corpus <corpus folder> --out <folder>`) writes `comparison.md` and
-`comparison.csv`; continuous integration runs it in a separate, non-blocking workflow.
+The PDF test corpus is generated by a script under `tools/corpus/`; no PDF is ever committed. The texts live in
+`App/Localizable.xcstrings`, the Finder entry's name in `App/ServicesMenu.xcstrings`;
+`python -I tools/l10n/check_strings.py App` checks that every text is translated into French and Dutch. The engine
+comparison (`swift run --package-path Engine plume-bench --corpus <corpus folder> --out <folder>`) writes
+`comparison.md` and `comparison.csv`; continuous integration runs it in a separate, non-blocking workflow.
+
+Continuous integration packs the Release app into the disk image with `tools/dmg/make-dmg.sh <Plume.app> <out dir>
+<version>` (artifact `Plume-<version>-dmg`). The project page lives in `site/`;
+`python -I tools/site/build_site.py --screens <UI-test screenshots> --out <folder>` adds the icons and screenshots
+(nothing generated is committed), `python -I tools/site/check_site.py <folder>` checks it, and the `pages` workflow,
+run by hand, publishes it.
 
 ## Licence
 
@@ -52,4 +102,4 @@ Details, versions and checksums: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.t
 
 Developed with the help of Claude (Anthropic).
 
-Project page: `https://pepite-labs.github.io/plume/` (coming).
+Project page: <https://pepite-labs.github.io/plume/>.
