@@ -5,10 +5,21 @@
 # Only GitHub-owned actions, pinned by full commit SHA; no secrets.
 name: ci-arm64
 
+# A change that touches only documentation does not start this workflow (the same paths as DOCS_ONLY in ci.yml).
 on:
   pull_request:
+    paths-ignore:
+      - README.md
+      - "site/**"
+      - "design/**"
+      - "development/**"
   push:
     branches: [main]
+    paths-ignore:
+      - README.md
+      - "site/**"
+      - "design/**"
+      - "development/**"
   workflow_dispatch:
 
 permissions:
