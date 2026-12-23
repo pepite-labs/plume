@@ -41,7 +41,8 @@ charset-normalizer   MIT License        https://pypi.org/project/charset-normali
   3.5.3              (dependency of reportlab)
                      reportlab, Pillow and charset-normalizer generate the synthetic test corpus
                      (tools/corpus/requirements.txt pins them with SHA-256 hashes).
-Ghostscript          GNU AGPL-3.0       https://www.ghostscript.com/
-                     engine comparison only (M0): installed from Homebrew in the separate « bench »
-                     workflow and run as an external command by plume-bench, to measure its output; never
-                     linked with or distributed by Plume.
+Ghostscript 10.08.1  GNU AGPL-3.0       https://www.ghostscript.com/
+                     engine comparison only (M0): built in the separate « bench » workflow from the pinned
+                     source archive (tools/bench/versions.env, SHA-256 checked) and run as an external
+                     command by plume-bench, only as a measurement reference; never linked with, bundled
+                     with or distributed by Plume.

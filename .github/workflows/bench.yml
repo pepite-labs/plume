@@ -3,9 +3,10 @@
 # qpdf clean-up and Ghostscript (/ebook, /screen) over the generated corpus, and uploads comparison.md and
 # comparison.csv. Measurement only: this workflow ships nothing (no app artifact) and is not a required check; its
 # job may fail without failing anything.
-# Ghostscript (AGPL) comes from Homebrew, unpinned: acceptable only because nothing built here is distributed. It is
-# run as an external command and never linked. The qpdf xcframework cache of ci.yml is restored read-only (same
-# key); this workflow never saves a cache.
+# Runs on macos-26-intel. Ghostscript (AGPL) 10.08.1 is built here from its pinned, checksum-verified source archive
+# (tools/bench/build-ghostscript.sh, bundled libraries, no Homebrew: Homebrew has no Intel bottles any more) and
+# cached under its own key; it runs as an external command and is never linked or distributed. The qpdf xcframework
+# cache of ci.yml is restored read-only (same key); the only cache this workflow saves is Ghostscript's.
 # Only GitHub-owned actions, pinned by full commit SHA; no secrets.
 name: bench
 
@@ -26,18 +27,15 @@ env:
   # The corpus wheels in tools/corpus/requirements.txt are pinned for CPython 3.12 only.
   PYTHON_VERSION: "3.12"
   XCODE_VERSION: "26.6"
-  # Apple silicon: Homebrew no longer ships Intel bottles (Ghostscript built from source hit the 1 h limit on
-  # macos-26-intel, run 51289206798). Same architecture set as ci-arm64.yml, so that its qpdf cache entry is found.
-  QPDF_ARCHS: arm64
-  HOMEBREW_NO_AUTO_UPDATE: "1"
-  HOMEBREW_NO_INSTALL_CLEANUP: "1"
-  HOMEBREW_NO_ANALYTICS: "1"
+  # Same architectures as the Intel job of ci.yml, so that its qpdf cache entry is found.
+  QPDF_ARCHS: arm64-x86_64
 
 jobs:
   bench:
     name: Engine comparison (plume-bench, non-blocking)
-    runs-on: macos-26
-    timeout-minutes: 60
+    runs-on: macos-26-intel
+    # The first, uncached Ghostscript build is long on an Intel runner; later runs restore it from the cache.
+    timeout-minutes: 120
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -77,20 +75,38 @@ jobs:
           python -I tools/corpus/make_corpus.py --out "$RUNNER_TEMP/corpus"
           ls -l "$RUNNER_TEMP/corpus"
 
-      # Built before Ghostscript is installed, so that nothing from Homebrew can be picked up by the build.
       - name: Build plume-bench (release)
         run: swift build -c release --package-path Engine --product plume-bench
 
-      - name: Install Ghostscript (reference only, unpinned)
-        run: |
-          brew install ghostscript
-          gs --version
+      - name: Restore Ghostscript
+        id: gs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gs
+          key: >-
+            gs-${{ runner.os }}-${{ runner.arch }}-10.08.1-xcode${{ env.XCODE_VERSION }}-${{
+            hashFiles('tools/bench/build-ghostscript.sh', 'tools/bench/versions.env') }}
+
+      - name: Build Ghostscript from the pinned source (reference only)
+        if: steps.gs.outputs.cache-hit != 'true'
+        run: bash tools/bench/build-ghostscript.sh "$RUNNER_TEMP/gs-build" "$RUNNER_TEMP/gs"
+
+      # Saved right after the build, so that a later failing step does not lose it.
+      - name: Save Ghostscript
+        if: steps.gs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gs
+          key: ${{ steps.gs.outputs.cache-primary-key }}
+
+      - name: Ghostscript version
+        run: '"$RUNNER_TEMP/gs/bin/gs" --version'
 
       - name: Run plume-bench
         run: |
           bench="$(swift build -c release --package-path Engine --show-bin-path)/plume-bench"
           "$bench" \
-            --corpus "$RUNNER_TEMP/corpus" --out "$RUNNER_TEMP/comparison" --gs "$(command -v gs)"
+            --corpus "$RUNNER_TEMP/corpus" --out "$RUNNER_TEMP/comparison" --gs "$RUNNER_TEMP/gs/bin/gs"
           {
             echo "Xcode: $(xcodebuild -version | tr '\n' ' ')"
             echo
