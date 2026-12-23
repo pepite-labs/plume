@@ -49,6 +49,12 @@ on:
         description: Appended to artifact names
         type: string
         default: ""
+      skip-build:
+        description: >-
+          Skip the job (the change touches only documentation): the check is then reported as skipped, which
+          satisfies the required check of the protected main branch without taking a macOS machine
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -62,6 +68,7 @@ env:
 jobs:
   build:
     name: Build and test (macOS ${{ inputs.label }})
+    if: ${{ !inputs.skip-build }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: ${{ inputs.timeout }}
     continue-on-error: ${{ inputs.non-blocking }}

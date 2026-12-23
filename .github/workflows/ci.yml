@@ -28,6 +28,46 @@ env:
   PYTHON_VERSION: "3.12"
 
 jobs:
+  # A change that touches only documentation (DOCS_ONLY below) does not rebuild or retest the app: the macOS job is
+  # then skipped (reported as skipped, which the protected main branch accepts). A manual run always builds.
+  changes:
+    name: Changed files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Does the change touch more than documentation?
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+          # Extended regular expression of the paths that never reach the app or its tests.
+          DOCS_ONLY: '^(README\.md|site/.*|design/.*|development/.*)$'
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request) range="$BASE_SHA...HEAD" ;;
+            push) range="$BEFORE..HEAD" ;;
+            *) range="" ;;
+          esac
+          app=true
+          if [ -n "$range" ] && git cat-file -e "${range%%.*}^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$range")
+            printf 'Changed files:\n%s\n' "$files"
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Eqv "$DOCS_ONLY"; then
+              app=false
+            fi
+          fi
+          echo "app=$app"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+
   python:
     name: Corpus generator (Python)
     runs-on: ubuntu-24.04
@@ -69,10 +109,11 @@ jobs:
 
   macos-intel:
     name: macOS Intel
-    needs: python
+    needs: [changes, python]
     uses: ./.github/workflows/macos-build.yml
     with:
       label: intel (x86_64 tests, arm64 app)
+      skip-build: ${{ needs.changes.outputs.app != 'true' }}
       runner: macos-26-intel
       xcode-version: "26.6"
       qpdf-archs: arm64-x86_64
