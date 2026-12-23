@@ -13,7 +13,7 @@ import Foundation
 ///   the search itself). On this 8-step ladder: at most 4 attempts in all (`attemptsOnThisLadder`; the cap of
 ///   `maxAttempts` = 5 is enforced as well).
 /// - No step fits: nothing is saved. When some result saved at least `minimumSaving`, the outcome is
-///   `.targetUnreachable` with the smallest of them (the owner's decision: say how small Plume can go without too
+///   `.targetUnreachable` with the smallest of them (product decision P6: say how small Plume can go without too
 ///   much quality loss); otherwise the file is `.alreadyOptimised`.
 ///
 /// The safety rules are the pipeline's: each attempt must open and keep the page count; the winner is moved next to
@@ -93,14 +93,16 @@ public enum TargetSize {
     /// monotonic `done`.
     @concurrent
     public static func run(input: URL, target: Int64, engine: any PdfCompressionEngine,
+                           label: OutputNaming.Label = .english,
                            progress: (@Sendable (CompressionProgress) -> Void)? = nil) async throws -> Search {
-        try await run(input: input, target: target, engine: engine, progress: progress,
+        try await run(input: input, target: target, engine: engine, label: label, progress: progress,
                       pageCounter: { CompressionPipeline.pageCount($0) })
     }
 
     /// Same as `run(input:target:engine:progress:)`, with the page counters of the safety check injected (tests).
     @concurrent
     static func run(input: URL, target: Int64, engine: any PdfCompressionEngine,
+                    label: OutputNaming.Label = .english,
                     progress: (@Sendable (CompressionProgress) -> Void)? = nil,
                     pageCounter: @Sendable (URL) -> Int?,
                     originalPageCounter: @Sendable (URL) -> Int? = { CompressionPipeline.qpdfPageCount($0) })
@@ -183,7 +185,7 @@ public enum TargetSize {
         }
 
         try Task.checkCancellation()
-        let published = try CompressionPipeline.publish(best.file, nextTo: input)
+        let published = try CompressionPipeline.publish(best.file, nextTo: input, label: label)
         return Search(outcome: .compressed(output: published, before: before, after: best.bytes,
                                            report: best.report),
                       attempts: attempts, chosenStep: best.step)

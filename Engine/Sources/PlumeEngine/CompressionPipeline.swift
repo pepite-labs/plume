@@ -40,11 +40,12 @@ public enum CompressionPipeline {
     public static let minimumSaving = 0.05
 
     /// Compresses `input` with `settings` (a preset's: `Preset.settings`). `progress` is passed to the engine
-    /// (steps done, steps in all).
+    /// (steps done, steps in all). The result is named with `label` (« (compressed) » in the app language).
     @concurrent
     public static func run(input: URL, settings: CompressionSettings, engine: any PdfCompressionEngine,
+                           label: OutputNaming.Label = .english,
                            progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> CompressionOutcome {
-        try await run(input: input, settings: settings, engine: engine, progress: progress,
+        try await run(input: input, settings: settings, engine: engine, label: label, progress: progress,
                       pageCounter: { pageCount($0) })
     }
 
@@ -53,6 +54,7 @@ public enum CompressionPipeline {
     /// damaged file that qpdf repairs (`CompressionReport.repaired`), so qpdf counts its pages instead.
     @concurrent
     static func run(input: URL, settings: CompressionSettings, engine: any PdfCompressionEngine,
+                    label: OutputNaming.Label = .english,
                     progress: (@Sendable (Int, Int) -> Void)? = nil,
                     pageCounter: @Sendable (URL) -> Int?,
                     originalPageCounter: @Sendable (URL) -> Int? = { CompressionPipeline.qpdfPageCount($0) })
@@ -73,14 +75,16 @@ public enum CompressionPipeline {
         }
 
         try Task.checkCancellation()
-        let output = try publish(temporary, nextTo: input)
+        let output = try publish(temporary, nextTo: input, label: label)
         return .compressed(output: output, before: before, after: after, report: report)
     }
 
     /// Compresses `input` with `mode`: a preset or explicit settings (`run(input:settings:engine:progress:)`), or a
     /// target size (`TargetSize.run`, which tries several settings and publishes only the best fitting result).
+    /// The result is named with `label`.
     @concurrent
     public static func run(input: URL, mode: CompressionMode, engine: any PdfCompressionEngine,
+                           label: OutputNaming.Label = .english,
                            progress: (@Sendable (CompressionProgress) -> Void)? = nil) async throws
         -> CompressionOutcome {
         let settings: CompressionSettings
@@ -90,13 +94,14 @@ public enum CompressionPipeline {
         case .custom(let custom):
             settings = custom
         case .targetSize(let bytes):
-            return try await TargetSize.run(input: input, target: bytes, engine: engine, progress: progress).outcome
+            return try await TargetSize.run(input: input, target: bytes, engine: engine, label: label,
+                                            progress: progress).outcome
         }
         var stepProgress: (@Sendable (Int, Int) -> Void)?
         if let progress {
             stepProgress = { done, total in progress(CompressionProgress(done: done, total: total)) }
         }
-        return try await run(input: input, settings: settings, engine: engine, progress: stepProgress)
+        return try await run(input: input, settings: settings, engine: engine, label: label, progress: stepProgress)
     }
 
     /// True when `after` bytes save at least `minimumSaving` of `before` (product decision P5).
@@ -165,10 +170,11 @@ public enum CompressionPipeline {
         }
     }
 
-    /// Moves `temporary` to the first free candidate name next to `input`. Each move is exclusive (it fails instead
-    /// of replacing a file that appeared in the meantime), so an existing file is never overwritten.
-    static func publish(_ temporary: URL, nextTo input: URL) throws -> URL {
-        for candidate in OutputNaming.candidates(for: input) {
+    /// Moves `temporary` to the first free candidate name next to `input` (named with `label`). Each move is
+    /// exclusive (it fails instead of replacing a file that appeared in the meantime), so an existing file is never
+    /// overwritten.
+    static func publish(_ temporary: URL, nextTo input: URL, label: OutputNaming.Label = .english) throws -> URL {
+        for candidate in OutputNaming.candidates(for: input, label: label) {
             let result = moveExclusive(from: temporary, to: candidate)
             switch result {
             case 0:

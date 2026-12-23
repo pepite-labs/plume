@@ -55,6 +55,13 @@ nonisolated enum ModeSettings {
         sizeText(bytes: bytes(megabytes: megabytes))
     }
 
+    /// The unit of `sizeText` alone (« MB », « Mo » in French), shown after the custom size field: taken from the same
+    /// format as the menu's sizes, so that both always agree. The catalog's « MB » if the format gives no unit.
+    static var megabyteUnitText: String {
+        let unit = sizeText(megabytes: 1).filter { !$0.isNumber }.trimmingCharacters(in: .whitespaces)
+        return unit.isEmpty ? String(localized: "MB") : unit
+    }
+
     static func mode(choice: ModeChoice, megabytes: Int) -> CompressionMode {
         switch choice {
         case .screen: .preset(.screen)

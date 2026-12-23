@@ -126,7 +126,7 @@ struct ContentView: View {
                     .frame(width: 72)
                     .onSubmit { showCustomSize() }
                     .accessibilityIdentifier("customTargetField")
-                Text("MB")
+                Text(verbatim: ModeSettings.megabyteUnitText)
                     .accessibilityHidden(true)
             }
 

@@ -1,11 +1,12 @@
 import XCTest
 
-/// UI tests of the main window, in English (`-AppleLanguages (en)`). CI copies the corpus files they use into a
-/// folder passed as TEST_RUNNER_PLUME_UITEST_DIR (xcodebuild strips the prefix), also passes the corpus folder as
-/// TEST_RUNNER_PLUME_CORPUS_DIR, and sets TEST_RUNNER_PLUME_REQUIRE_CORPUS, which turns a missing corpus into a failure.
-/// Each test has its own subfolder (`queue`, `cancel`). The test runner may be sandboxed with read-only access: it only
-/// launches the app on those files and checks the results with fileExists; the app itself removes the outputs of an
-/// earlier test or attempt (`-PlumeUITestRemoveOutputs`).
+/// UI tests of the main window, in English (`-AppleLanguages (en)`), plus one smoke test each in French and Dutch
+/// (product decision P7). Elements are found by accessibility identifier, never by their text. CI copies the corpus
+/// files they use into a folder passed as TEST_RUNNER_PLUME_UITEST_DIR (xcodebuild strips the prefix), also passes the
+/// corpus folder as TEST_RUNNER_PLUME_CORPUS_DIR, and sets TEST_RUNNER_PLUME_REQUIRE_CORPUS, which turns a missing
+/// corpus into a failure. Each test has its own subfolder (`queue`, `cancel`, `fr`, `nl`). The test runner may be
+/// sandboxed with read-only access: it only launches the app on those files and checks the results with fileExists;
+/// the app itself removes the outputs of an earlier test or attempt (`-PlumeUITestRemoveOutputs`).
 ///
 /// Element queries are scoped to the main window; `app.windows`, the menu items and the accessibility audit are
 /// application-wide. An application-wide snapshot also walks the menu bar, and on CI images where the icon services
@@ -19,10 +20,24 @@ import XCTest
 ///
 /// The Intel CI job retries a failing test once: every launch asks the app to remove earlier outputs first.
 final class PlumeUITests: XCTestCase {
-    /// English UI and formats, the default mode (the last-used mode outlives the app between tests), and no output
-    /// left by an earlier test or attempt next to the files given with -PlumeUITestOpen.
-    private static let baseArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
-                                        "-PlumeUITestResetSettings", "YES", "-PlumeUITestRemoveOutputs", "YES"]
+    /// The default mode (the last-used mode outlives the app between tests), and no output left by an earlier test or
+    /// attempt next to the files given with -PlumeUITestOpen.
+    private static let baseArguments = ["-PlumeUITestResetSettings", "YES", "-PlumeUITestRemoveOutputs", "YES"]
+
+    /// The app language and the formats' locale of a launch.
+    private struct Language {
+        let code: String
+        let locale: String
+
+        static let english = Language(code: "en", locale: "en_US")
+        static let french = Language(code: "fr", locale: "fr_FR")
+        static let dutch = Language(code: "nl", locale: "nl_NL")
+
+        var arguments: [String] { ["-AppleLanguages", "(\(code))", "-AppleLocale", locale] }
+    }
+
+    /// The width of the main window's content at its minimum size (560 pt, ContentView padding 20 pt each side).
+    private static let minimumContentWidth: CGFloat = 560 - 2 * 20
 
     /// The files of `testQueue`: one compressed, one already optimised, two refused.
     private static let queueFiles = ["phone-photos.pdf", "already-optimised.pdf", "encrypted.pdf", "signed.pdf"]
@@ -35,10 +50,12 @@ final class PlumeUITests: XCTestCase {
 
     // MARK: Helpers
 
-    /// Launches the app with `arguments` and waits for its window, with a generous timeout for slow CI machines.
+    /// Launches the app in `language` with `arguments` and waits for its window, with a generous timeout for slow CI
+    /// machines.
     @MainActor
-    private func launch(_ app: XCUIApplication, arguments: [String] = []) -> XCUIElement {
-        app.launchArguments = Self.baseArguments + arguments
+    private func launch(_ app: XCUIApplication, language: Language = .english,
+                        arguments: [String] = []) -> XCUIElement {
+        app.launchArguments = language.arguments + Self.baseArguments + arguments
         app.launch()
         app.activate()
         let window = app.windows.firstMatch
@@ -88,11 +105,12 @@ final class PlumeUITests: XCTestCase {
         return folder
     }
 
-    /// The names of the « (compressed) » files in `folder`, sorted; a listing error fails the test.
-    private func outputs(in folder: URL) -> [String] {
+    /// The names of the compressed files in `folder` (« (compressed », or `marker` for another language), sorted; a
+    /// listing error fails the test.
+    private func outputs(in folder: URL, marker: String = "(compressed") -> [String] {
         do {
             let names = try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))
-            return names.filter { $0.contains("(compressed") }.sorted()
+            return names.filter { $0.contains(marker) }.sorted()
         } catch {
             XCTFail("cannot list \(folder.path(percentEncoded: false)): \(error)")
             return []
@@ -177,6 +195,21 @@ final class PlumeUITests: XCTestCase {
         }
     }
 
+    /// The Open… button and the segmented mode picker sit on one row; neither stretches, so their width does not
+    /// depend on the window's. That row must fit in the content width of the smallest window (560 pt), also with the
+    /// longer French and Dutch labels.
+    @MainActor
+    private func checkModeRowFitsMinimumWidth(in window: XCUIElement) {
+        let openButton = window.buttons["openButton"]
+        let modePicker = element("modePicker", in: window)
+        XCTAssertTrue(openButton.waitForExistence(timeout: 10), "Open… button")
+        XCTAssertTrue(modePicker.waitForExistence(timeout: 10), "mode picker")
+        let width = modePicker.frame.maxX - openButton.frame.minX
+        XCTAssertLessThanOrEqual(width, Self.minimumContentWidth,
+                                 "Open… and the mode picker need \(width) pt, the smallest window has "
+                                 + "\(Self.minimumContentWidth) pt")
+    }
+
     @MainActor
     private func attachScreenshot(of window: XCUIElement, named name: String) {
         let screenshot = XCTAttachment(screenshot: window.screenshot())
@@ -205,6 +238,7 @@ final class PlumeUITests: XCTestCase {
             clickSegment(title, of: modePicker, in: window)
         }
 
+        checkModeRowFitsMinimumWidth(in: window)
         try audit(app, window: window)
         attachScreenshot(of: window, named: "main-window")
     }
@@ -301,5 +335,58 @@ final class PlumeUITests: XCTestCase {
         }
 
         attachScreenshot(of: window, named: "target-size")
+    }
+
+    // MARK: French and Dutch
+
+    /// French: the drop zone and the result in French, the output named « (compressé) », nothing clipped (the strict
+    /// audit), and the mode row fits the smallest window.
+    @MainActor
+    func testFrenchSmoke() throws {
+        try smokeTest(language: .french, folderName: "fr", dropZone: "Déposer des fichiers PDF ici",
+                      savedAs: "Enregistré sous", output: "phone-photos (compressé).pdf", marker: "(compressé",
+                      screenshot: "main-window-fr")
+    }
+
+    /// Dutch: the same in Dutch, with the output named « (gecomprimeerd) ».
+    @MainActor
+    func testDutchSmoke() throws {
+        try smokeTest(language: .dutch, folderName: "nl", dropZone: "Sleep PDF-bestanden hierheen",
+                      savedAs: "Opgeslagen als", output: "phone-photos (gecomprimeerd).pdf", marker: "(gecomprimeerd",
+                      screenshot: "main-window-nl")
+    }
+
+    /// One phone-photos file compressed with the app in `language` (see `testFrenchSmoke`).
+    @MainActor
+    private func smokeTest(language: Language, folderName: String, dropZone dropZoneText: String, savedAs: String,
+                           output: String, marker: String, screenshot: String) throws {
+        continueAfterFailure = false
+        let input = "phone-photos.pdf"
+        let folder = try uiTestFolder(folderName, with: [input])
+
+        let app = XCUIApplication()
+        let window = launch(app, language: language, arguments: Self.openArguments([input], in: folder))
+
+        let dropZone = element("dropZone", in: window)
+        XCTAssertTrue(dropZone.waitForExistence(timeout: 30), "drop zone")
+        XCTAssertEqual(dropZone.label, dropZoneText, "drop zone label in \(language.code)")
+
+        let summary = element("summaryLine", in: window)
+        XCTAssertTrue(summary.waitForExistence(timeout: 240), "summary line")
+        let status = element("rowStatus-0", in: window)
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "status of row 0")
+        let statusText = text(of: status)
+        XCTAssertTrue(statusText.contains(savedAs), "row 0 in \(language.code): \(statusText)")
+        XCTAssertTrue(statusText.contains(output), "row 0 names the output: \(statusText)")
+
+        let outputURL = folder.appendingPathComponent(output)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outputURL.path(percentEncoded: false)),
+                      "\(output) next to the input")
+        XCTAssertEqual(outputs(in: folder, marker: marker), [output], "only one output")
+        XCTAssertEqual(outputs(in: folder), [], "no English « (compressed) » name")
+
+        checkModeRowFitsMinimumWidth(in: window)
+        try audit(app, window: window)
+        attachScreenshot(of: window, named: screenshot)
     }
 }

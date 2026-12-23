@@ -40,16 +40,20 @@ enum UITestHooks {
     }
 
     /// `-PlumeUITestRemoveOutputs YES`: before the files are queued, remove the « (compressed…) » copies an earlier
-    /// test or attempt left next to them (`<name> (compressed*).pdf`). The app does it, not the test runner, whose
-    /// sandbox may not let it write in that folder.
+    /// test or attempt left next to them (`<name> (compressed*).pdf`, and the same with the app language's suffix,
+    /// for example `<name> (compressé*).pdf`). The app does it, not the test runner, whose sandbox may not let it
+    /// write in that folder.
     static func removeOutputsIfRequested(nextTo files: [URL]) {
         guard arguments.contains("-PlumeUITestRemoveOutputs") else { return }
+        // « (compressed », and « (compressé » in French: the first suffix without its closing parenthesis.
+        let stems = Set(["(compressed)", CompressionModel.outputLabel.suffix(1)].map { String($0.dropLast()) })
         let fileManager = FileManager.default
         for file in files {
             let folder = file.deletingLastPathComponent()
-            let prefix = file.deletingPathExtension().lastPathComponent + " (compressed"
+            let base = file.deletingPathExtension().lastPathComponent + " "
             let names = (try? fileManager.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
-            for name in names where name.hasPrefix(prefix) && name.lowercased().hasSuffix(").pdf") {
+            for name in names where name.lowercased().hasSuffix(").pdf")
+                && stems.contains(where: { name.hasPrefix(base + $0) }) {
                 try? fileManager.removeItem(at: folder.appendingPathComponent(name, isDirectory: false))
             }
         }

@@ -173,6 +173,7 @@ jobs:
           pgrep -lf iconservices || true
 
       - name: UI tests (XCUITest, accessibility audit, screenshots)
+        id: uitests
         env:
           # xcodebuild passes TEST_RUNNER_<name> to the test runner as <name>. The runner may be sandboxed: the
           # input files are prepared here, and the tests only launch the app on them and check the results.
@@ -188,20 +189,39 @@ jobs:
           fi
           rm -rf "$RUNNER_TEMP/uitest"
           mkdir -p "$RUNNER_TEMP/uitest"
-          # One folder per test (PlumeUITests.swift): testQueue in queue/, testCancel in cancel/.
-          mkdir -p "$RUNNER_TEMP/uitest/queue" "$RUNNER_TEMP/uitest/cancel"
+          # One folder per test (PlumeUITests.swift): testQueue in queue/, testCancel in cancel/, the French and
+          # Dutch smoke tests in fr/ and nl/.
+          mkdir -p "$RUNNER_TEMP/uitest/queue" "$RUNNER_TEMP/uitest/cancel" \
+            "$RUNNER_TEMP/uitest/fr" "$RUNNER_TEMP/uitest/nl"
           for name in phone-photos already-optimised encrypted signed; do
             cp "$RUNNER_TEMP/corpus/$name.pdf" "$RUNNER_TEMP/uitest/queue/"
+          done
+          for lang in fr nl; do
+            cp "$RUNNER_TEMP/corpus/phone-photos.pdf" "$RUNNER_TEMP/uitest/$lang/"
           done
           for name in mixed-text-photos scan-colour-300dpi scan-grey-300dpi; do
             cp "$RUNNER_TEMP/corpus/$name.pdf" "$RUNNER_TEMP/uitest/cancel/"
           done
           ls -lR "$RUNNER_TEMP/uitest"
+          # Own derived-data folder: the catalog drift check below reads the build's .stringsdata files there.
           xcodebuild test -project Plume.xcodeproj -scheme Plume -configuration Debug \
             -destination "platform=macOS,arch=${TEST_ARCH}" \
+            -derivedDataPath "$RUNNER_TEMP/dd-debug" \
             -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
             ${retries[@]+"${retries[@]}"} \
             CODE_SIGN_IDENTITY=-
+
+      # The keys the compiler extracted from the app's code (SWIFT_EMIT_LOC_STRINGS) must all be in the catalog, so
+      # that no new string ships untranslated. Also after a failed UI test (the build may still have run); skipped
+      # when the job failed before the UI tests, so that it never reports a build that did not happen.
+      # continue-on-error: remove once it has passed on both jobs (Intel and arm64).
+      - name: String catalog drift (keys in the code, missing from the catalog)
+        if: ${{ !cancelled() && (success() || steps.uitests.conclusion == 'failure') }}
+        continue-on-error: true
+        run: |
+          xcrun --find xcstringstool || true
+          python -I tools/l10n/check_drift.py --catalog App/Localizable.xcstrings \
+            --build-root "$RUNNER_TEMP/dd-debug/Build/Intermediates.noindex" --target Plume
 
       - name: Export the UI test screenshots
         if: always()
@@ -233,6 +253,16 @@ jobs:
                    licenses/qpdf/LICENSE.txt licenses/qpdf/NOTICE.md \
                    licenses/libjpeg-turbo/LICENSE.md licenses/libjpeg-turbo/README.ijg; do
             cmp "$f" "$res/$f"
+          done
+          # The app ships in English, French and Dutch (product decision P7).
+          ls -d "$res"/*.lproj
+          for lang in fr nl; do
+            dir="$res/$lang.lproj"
+            if [ ! -s "$dir/Localizable.strings" ] && [ ! -s "$dir/Localizable.stringsdict" ]; then
+              echo "::error::$lang.lproj with Localizable.strings(dict) is missing from the Release app"
+              exit 1
+            fi
+            ls -l "$dir"
           done
           mkdir -p "$RUNNER_TEMP/dist"
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/dist/Plume-M0-adhoc-arm64.zip"

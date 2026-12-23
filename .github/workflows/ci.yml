@@ -49,6 +49,14 @@ jobs:
       - name: Corpus generator tests
         run: python -I -m unittest discover -s tools/corpus/tests -v
 
+      # Product decision P7: every key of the String Catalogs in English, French and Dutch, state translated,
+      # plural forms and format specifiers as in English. The drift check against the code runs in macos-build.yml.
+      - name: String catalog tool tests
+        run: python -I -m unittest discover -s tools/l10n/tests -v
+
+      - name: String catalogs translated (en, fr, nl)
+        run: python -I tools/l10n/check_strings.py App
+
   macos-intel:
     name: macOS Intel
     needs: python

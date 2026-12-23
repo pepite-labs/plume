@@ -41,8 +41,9 @@ final class CompressionModel {
     /// The last `add` or `cancelAll` call: each one waits for the previous one, so they reach the queue in order.
     @ObservationIgnored private var lastAdd: Task<Void, Never>?
 
-    init(engine: any PdfCompressionEngine) {
-        let queue = CompressionQueue(engine: engine)
+    /// `label` names the compressed files (« (compressed) » in the app language: `outputLabel`).
+    init(engine: any PdfCompressionEngine, label: OutputNaming.Label = CompressionModel.outputLabel) {
+        let queue = CompressionQueue(engine: engine, label: label)
         self.queue = queue
         let events = queue.events
         listener = Task { [weak self] in
@@ -96,6 +97,20 @@ final class CompressionModel {
 
     // MARK: Texts
 
+    /// The suffix of the compressed files in the app language (product decision P7): « (compressed) »,
+    /// « (compressé) », « (gecomprimeerd) », then « (compressed 2) »… The engine falls back to English if a
+    /// translation could not be part of a file name.
+    nonisolated static var outputLabel: OutputNaming.Label {
+        OutputNaming.Label(first: String(localized: "(compressed)"),
+                           numbered: { number in String(localized: "(compressed \(number))") })
+    }
+
+    /// The app's language (the first of its localisations the user prefers), for formats that must agree with the
+    /// translated words around them.
+    nonisolated static var appLocale: Locale {
+        Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+    }
+
     /// The status line of one row: waiting, compressing (« Attempt k » in target-size mode), or its result.
     func statusText(for row: Row) -> String {
         switch row.state {
@@ -139,8 +154,10 @@ final class CompressionModel {
         if summary.cancelled > 0 {
             parts.append(String(localized: "\(summary.cancelled) cancelled"))
         }
-        // « a, b, c » in English: the locale's narrow list pattern, without « and ».
-        let counts = parts.formatted(.list(type: .and, width: .narrow))
+        // « a, b, c »: the narrow list pattern has no « and » in English, French and Dutch (CLDR: « {0}, {1} » for
+        // every position), so the counts read the same in the three languages. The pattern follows the app language,
+        // not the region, so that it always agrees with the translated counts.
+        let counts = parts.formatted(.list(type: .and, width: .narrow).locale(Self.appLocale))
         guard summary.bytesSaved > 0 else { return counts }
         let saved = summary.bytesSaved.formatted(.byteCount(style: .file))
         return String(localized: "\(counts) — \(saved) saved")

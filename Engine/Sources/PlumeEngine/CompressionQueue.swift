@@ -127,12 +127,13 @@ public actor CompressionQueue {
     /// The file being compressed, and whether its cancellation was requested.
     private var current: (id: ItemID, task: Task<CompressionOutcome, any Error>, cancelRequested: Bool)?
 
-    /// A queue that runs `CompressionPipeline` with `engine` (the product's safety rules, P5).
-    public init(engine: any PdfCompressionEngine) {
+    /// A queue that runs `CompressionPipeline` with `engine` (the product's safety rules, P5) and names the results
+    /// with `label` (the app passes « (compressed) » in its language: product decision P7).
+    public init(engine: any PdfCompressionEngine, label: OutputNaming.Label = .english) {
         let (stream, continuation) = AsyncStream<QueueEvent>.makeStream()
         events = stream
         self.continuation = continuation
-        runner = Self.pipelineRunner(engine: engine)
+        runner = Self.pipelineRunner(engine: engine, label: label)
     }
 
     /// A queue with an injected runner (tests).
@@ -147,14 +148,15 @@ public actor CompressionQueue {
         continuation.finish()
     }
 
-    static func pipelineRunner(engine: any PdfCompressionEngine) -> Runner {
+    static func pipelineRunner(engine: any PdfCompressionEngine, label: OutputNaming.Label = .english) -> Runner {
         { input, mode, progress in
             // Files from a drop or an Open panel may be security-scoped; a plain URL just returns false.
             let accessing = input.startAccessingSecurityScopedResource()
             defer {
                 if accessing { input.stopAccessingSecurityScopedResource() }
             }
-            return try await CompressionPipeline.run(input: input, mode: mode, engine: engine, progress: progress)
+            return try await CompressionPipeline.run(input: input, mode: mode, engine: engine, label: label,
+                                                     progress: progress)
         }
     }
 
