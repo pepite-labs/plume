@@ -137,3 +137,30 @@ The same iteration downsamples soft masks with their image (in the safe case: 8-
 unfiltered, no /Decode other than [0 1], no /Matte, and only when the result is smaller; others are counted as
 `softMasksKept`), removes any ICC profile ImageIO may embed in the re-encoded JPEGs (the image dictionary's
 /ColorSpace governs: ISO 32000-1, 8.9.5), and adds `smask-photo.pdf` to the corpus. The tables above are from M0; the next bench run gives the new numbers.
+
+## Target size (M1)
+
+The « Fit under N MB » mode (product decision P6, `Engine/Sources/PlumeEngine/TargetSize.swift`) runs the engine with
+the steps of a fixed ladder, from the gentlest to the strongest (max dpi / JPEG quality):
+
+| step | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 (floor) |
+|---|---|---|---|---|---|---|---|---|
+| dpi / quality | 200 / 0.82 | 170 / 0.76 | 144 / 0.70 | 120 / 0.62 | 96 / 0.55 | 96 / 0.45 | 84 / 0.42 | 72 / 0.40 |
+
+Steps 1, 3 and 5 are the High quality, Screen and E-mail presets.
+
+- A step fits when its result is at most the target and at least 5 % smaller than the original (P5).
+- A binary search finds the gentlest fitting step. Sizes are not always monotone, so it then tries once the nearest
+  gentler step it has not tried yet. On this ladder that makes at most 4 attempts (a cap of 5 is enforced).
+- Only the winner is saved, under the usual « (compressed) » name, and never over an existing file.
+- If the original is already under the target, nothing is written.
+- If even the floor does not fit, nothing is saved, and the app gives the smallest acceptable size.
+
+The floor (`TargetSize.floor`, 72 dpi / 0.40) is provisional: floor to be confirmed by a bench run (target-ratio
+columns). `plume-bench --target-ratios 0.10,0.05,0.04,0.03` (as `bench.yml` runs it) adds:
+
+- a `step-…` row for every ladder step, with its SSIM300;
+- a « Target size » section: the chosen step, the size, SSIM300 and the attempts at each ratio of each file's size;
+- a table of SSIM300 per ladder step and file, next to Ghostscript /ebook on the same files.
+
+The floor should be the strongest step whose SSIM300 stays close to /ebook's on the photo and scan files.

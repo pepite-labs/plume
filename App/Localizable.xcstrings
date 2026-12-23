@@ -4,8 +4,14 @@
     "%@ is already optimised; nothing was saved." : {
       "comment" : "Result line when the saving is below 5 %. The argument is the file name."
     },
+    "%@ is already under %@; nothing was saved." : {
+      "comment" : "Result line in « Fit under N MB » mode when the original already weighs at most N MB. Arguments: file name, the target size (for example « 10 MB »)."
+    },
     "%@: %@ → %@ (%@). Saved as “%@”." : {
       "comment" : "Result line after a successful compression. Arguments: file name, size before, size after, change in percent (negative), name of the new file."
+    },
+    "%@: could not reach %@ without too much quality loss; the smallest acceptable result is %@. Nothing was saved." : {
+      "comment" : "Result line in « Fit under N MB » mode when even the strongest acceptable setting does not fit. Arguments: file name, the target size (for example « 10 MB »), the smallest size Plume reached above its quality floor."
     },
     "an unexpected error occurred." : {
       "comment" : "Reason, completes \"Plume could not process <file>: \"."

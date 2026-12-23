@@ -1,12 +1,14 @@
 import Foundation
 
-/// How one file of the queue is compressed. Iteration 3 of M1 adds the target-size mode (« Fit under N MB ») as a
-/// new case; until then every mode resolves to `CompressionSettings`.
+/// How one file of the queue is compressed (`CompressionPipeline.run(input:mode:engine:progress:)`).
 public enum CompressionMode: Hashable, Sendable {
     /// One of the quality presets (product decision P6).
     case preset(Preset)
     /// Explicit values (tests, the benchmark).
     case custom(CompressionSettings)
+    /// « Fit under N MB » (product decision P6): the best quality whose result weighs at most `bytes`
+    /// (`TargetSize`).
+    case targetSize(bytes: Int64)
 }
 
 /// A queue of files compressed one after the other (never in parallel: the work is memory-heavy, and one file at a
@@ -34,9 +36,11 @@ public actor CompressionQueue {
         /// Waiting for its turn.
         case pending
         /// Being compressed: steps done out of steps in all, as the engine reports them ((0, 0) before the first
-        /// report; an engine without steps never reports).
-        case working(done: Int, total: Int)
-        /// Finished: compressed (a new file next to the original) or already optimised (nothing saved).
+        /// report; an engine without steps never reports). In target-size mode, `attempt` is the attempt being made
+        /// (« attempt k », 1…`TargetSize.maxAttempts`) and the steps run over all attempts; nil for a preset.
+        case working(done: Int, total: Int, attempt: Int? = nil)
+        /// Finished: compressed (a new file next to the original), or nothing saved (already optimised, already
+        /// under the target size, target size unreachable).
         case done(CompressionOutcome)
         /// Refused or failed; nothing was saved.
         case failed(PlumeError)
@@ -67,24 +71,31 @@ public actor CompressionQueue {
         public var compressed: Int
         /// Done, nothing saved: the saving was too small.
         public var alreadyOptimised: Int
+        /// Done, nothing saved: the original was already under the target size.
+        public var alreadyUnderTarget: Int
+        /// Done, nothing saved: the target size could not be reached above the quality floor.
+        public var targetUnreachable: Int
         public var failed: Int
         public var cancelled: Int
         /// The sum of (before − after) over the compressed items.
         public var bytesSaved: Int64
 
         public init(pending: Int = 0, working: Int = 0, compressed: Int = 0, alreadyOptimised: Int = 0,
-                    failed: Int = 0, cancelled: Int = 0, bytesSaved: Int64 = 0) {
+                    alreadyUnderTarget: Int = 0, targetUnreachable: Int = 0, failed: Int = 0, cancelled: Int = 0,
+                    bytesSaved: Int64 = 0) {
             self.pending = pending
             self.working = working
             self.compressed = compressed
             self.alreadyOptimised = alreadyOptimised
+            self.alreadyUnderTarget = alreadyUnderTarget
+            self.targetUnreachable = targetUnreachable
             self.failed = failed
             self.cancelled = cancelled
             self.bytesSaved = bytesSaved
         }
 
-        /// Items done (compressed or already optimised).
-        public var done: Int { compressed + alreadyOptimised }
+        /// Items done (compressed, or finished with nothing saved).
+        public var done: Int { compressed + alreadyOptimised + alreadyUnderTarget + targetUnreachable }
         /// Every item of the queue.
         public var total: Int { pending + working + done + failed + cancelled }
     }
@@ -98,10 +109,11 @@ public actor CompressionQueue {
         case idle(Summary)
     }
 
-    /// Compresses one file: the pipeline with the queue's engine, or a stub in the tests. `progress` gets (steps done,
-    /// steps in all) from the engine's own task.
+    /// Compresses one file: the pipeline with the queue's engine, or a stub in the tests. `progress` gets the progress
+    /// reports (steps, and the attempt in target-size mode) from the engine's own task.
     typealias Runner = @Sendable (_ input: URL, _ mode: CompressionMode,
-                                  _ progress: @escaping @Sendable (Int, Int) -> Void) async throws -> CompressionOutcome
+                                  _ progress: @escaping @Sendable (CompressionProgress) -> Void) async throws
+        -> CompressionOutcome
 
     /// The queue's events, in order. One consumer (the app's model); the stream ends when the queue is released.
     public nonisolated let events: AsyncStream<QueueEvent>
@@ -142,13 +154,7 @@ public actor CompressionQueue {
             defer {
                 if accessing { input.stopAccessingSecurityScopedResource() }
             }
-            let settings: CompressionSettings
-            switch mode {
-            case .preset(let preset): settings = preset.settings
-            case .custom(let custom): settings = custom
-            }
-            return try await CompressionPipeline.run(input: input, settings: settings, engine: engine,
-                                                     progress: progress)
+            return try await CompressionPipeline.run(input: input, mode: mode, engine: engine, progress: progress)
         }
     }
 
@@ -210,6 +216,8 @@ public actor CompressionQueue {
                 summary.compressed += 1
                 summary.bytesSaved += max(0, before - after)
             case .done(.alreadyOptimised): summary.alreadyOptimised += 1
+            case .done(.alreadyUnderTarget): summary.alreadyUnderTarget += 1
+            case .done(.targetUnreachable): summary.targetUnreachable += 1
             case .failed: summary.failed += 1
             case .cancelled: summary.cancelled += 1
             }
@@ -231,9 +239,9 @@ public actor CompressionQueue {
             let item = items[index]
             setState(at: index, .working(done: 0, total: 0))
             let id = item.id
-            let progress: @Sendable (Int, Int) -> Void = { [weak self] done, total in
+            let progress: @Sendable (CompressionProgress) -> Void = { [weak self] report in
                 guard let self else { return }
-                Task { await self.reportProgress(id, done: done, total: total) }
+                Task { await self.reportProgress(id, report) }
             }
             let runner = self.runner
             let task = Task<CompressionOutcome, any Error> {
@@ -269,13 +277,14 @@ public actor CompressionQueue {
     }
 
     /// Progress reports arrive through unstructured tasks, possibly out of order or after the item finished: only a
-    /// working item moves, and only forwards. So `done` must be monotonic for one item: iteration 3's target-size
-    /// mode (« attempt k ») must report a value that never goes back (for example steps over all attempts), or its
-    /// reports are dropped.
-    private func reportProgress(_ id: ItemID, done: Int, total: Int) {
+    /// working item moves, and only forwards. So `done` must be monotonic for one item, and the attempt never goes
+    /// back: the target-size mode reports its steps over all attempts (`TargetSize.stepsPerAttempt`); a late report
+    /// of an earlier attempt is dropped.
+    private func reportProgress(_ id: ItemID, _ report: CompressionProgress) {
         guard let index = items.firstIndex(where: { $0.id == id }),
-              case .working(let doneSoFar, _) = items[index].state, done >= doneSoFar else { return }
-        setState(at: index, .working(done: done, total: total))
+              case .working(let doneSoFar, _, let attemptSoFar) = items[index].state,
+              report.done >= doneSoFar, (report.attempt ?? 0) >= (attemptSoFar ?? 0) else { return }
+        setState(at: index, .working(done: report.done, total: report.total, attempt: report.attempt))
     }
 
     private func setState(at index: Int, _ state: ItemState) {

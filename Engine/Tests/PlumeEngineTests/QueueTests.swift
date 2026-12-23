@@ -134,9 +134,9 @@ struct OddError: Error {}
         let queue = Queue(runner: { input, _, progress in
             let name = input.lastPathComponent
             await log.append("start \(name)")
-            progress(1, 2)
+            progress(CompressionProgress(done: 1, total: 2))
             try await Task.sleep(for: .milliseconds(20))
-            progress(2, 2)
+            progress(CompressionProgress(done: 2, total: 2))
             await log.append("end \(name)")
             return .alreadyOptimised(before: 100, bestAfter: 99)
         })
@@ -188,7 +188,8 @@ struct OddError: Error {}
         let engine = BlockingEngine()
         let queue = Queue(runner: { input, _, progress in
             try await CompressionPipeline.run(input: input, settings: Preset.screen.settings, engine: engine,
-                                              progress: progress, pageCounter: { _ in 1 })
+                                              progress: { progress(CompressionProgress(done: $0, total: $1)) },
+                                              pageCounter: { _ in 1 })
         })
         let ids = await queue.add([scratch.input, second, third], mode: .preset(.screen))
         for await _ in engine.blocker.starts { break }

@@ -143,6 +143,8 @@ enum Thresholds {
             #expect(!Self.refusals.contains(expected), "\(label): should have been refused as \(expected)")
             #expect(try Data(contentsOf: input) == Data(contentsOf: source), "\(label): original unchanged")
             switch outcome {
+            case .alreadyUnderTarget, .targetUnreachable:
+                Issue.record("\(label): target-size outcome from a preset run: \(outcome)")
             case .alreadyOptimised(let before, let after):
                 #expect(expected != "compressed", "\(label): expected compressed, got \(after) of \(before) bytes")
                 #expect(try work.names() == [name], "\(label): nothing saved")

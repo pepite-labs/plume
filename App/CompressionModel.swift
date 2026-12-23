@@ -66,6 +66,22 @@ final class CompressionModel {
             return result + " " + note
         case .done(.alreadyOptimised, let fileName):
             return String(localized: "\(fileName) is already optimised; nothing was saved.")
+        case .done(.alreadyUnderTarget(_, let target), let fileName):
+            let targetText = target.formatted(.byteCount(style: .file))
+            return String(localized: "\(fileName) is already under \(targetText); nothing was saved.")
+        case .done(.targetUnreachable(_, let target, let smallest), let fileName):
+            // Iteration 4 turns « N MB » into N × 1 000 000 bytes (decimal MB, as `.byteCount(style: .file)` shows).
+            let targetText = target.formatted(.byteCount(style: .file))
+            var smallestText = smallest.formatted(.byteCount(style: .file))
+            if smallestText == targetText {
+                // « could not reach 10 MB …; the smallest … is 10 MB » would contradict itself: show the smallest size
+                // in MB with two decimals, rounded up (it is always larger than the target).
+                let megabytes = Measurement(value: Double(smallest) / 1_000_000, unit: UnitInformationStorage.megabytes)
+                smallestText = megabytes.formatted(.measurement(
+                    width: .abbreviated, usage: .asProvided,
+                    numberFormatStyle: .number.precision(.fractionLength(2)).rounded(rule: .up)))
+            }
+            return String(localized: "\(fileName): could not reach \(targetText) without too much quality loss; the smallest acceptable result is \(smallestText). Nothing was saved.")
         case .failed(let fileName, let error):
             let reason = Self.reason(for: error)
             return String(localized: "Plume could not process \(fileName): \(reason)")
