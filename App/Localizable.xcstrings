@@ -28,6 +28,9 @@
     "High quality" : {
       "comment" : "Quality preset: gentler compression."
     },
+    "Note: the original file was damaged; Plume repaired it in the compressed copy." : {
+      "comment" : "Added after the result line when the original was damaged and qpdf repaired it while reading it. Not an error."
+    },
     "Open…" : {
       "comment" : "Button that opens a file chooser to pick a PDF."
     },
@@ -46,14 +49,17 @@
     "Show in Finder" : {
       "comment" : "Button that reveals the compressed file in the Finder."
     },
-    "the file could not be read as a PDF." : {
-      "comment" : "Reason, completes \"Plume could not process <file>: \"."
-    },
     "the file is digitally signed, and compressing it would invalidate the signature." : {
       "comment" : "Reason, completes \"Plume could not process <file>: \"."
     },
-    "the file is protected by a password or encrypted." : {
-      "comment" : "Reason, completes \"Plume could not process <file>: \"."
+    "the file is encrypted by its author, so Plume leaves it as it is." : {
+      "comment" : "Reason, completes \"Plume could not process <file>: \". The file opens without a password but is encrypted, usually with restrictions set by its author (an owner password with permissions)."
+    },
+    "the file is not a PDF, or it is too damaged to be read." : {
+      "comment" : "Reason, completes \"Plume could not process <file>: \". The file is not a PDF, or it is damaged beyond repair."
+    },
+    "the file needs a password to open. Plume does not open password-protected files." : {
+      "comment" : "Reason, completes \"Plume could not process <file>: \". The file needs a password to open (it is encrypted with a user password)."
     },
     "the result could not be saved next to the original." : {
       "comment" : "Reason, completes \"Plume could not process <file>: \"."

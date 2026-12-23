@@ -56,14 +56,19 @@ public struct CompressionReport: Equatable, Sendable {
     /// (8-bit DeviceGray, Flate or unfiltered, no /Decode other than [0 1], no /Matte), not smaller once resampled, or
     /// unreadable. Legal (ISO 32000-1, 11.6.5.3); they only weigh more than needed. Each mask once.
     public var softMasksKept: Int
+    /// True when qpdf reported warnings while reading the original (a damaged cross-reference table, objects at the
+    /// wrong offsets, …): the file was repaired on the way, and the output is the repaired file. The app shows it as
+    /// a note, not as an error.
+    public var repaired: Bool
     public var warnings: [String]
 
     public init(imagesRecoded: Int = 0, imagesSkipped: [SkipReason: Int] = [:], softMasksDownsampled: Int = 0,
-                softMasksKept: Int = 0, warnings: [String] = []) {
+                softMasksKept: Int = 0, repaired: Bool = false, warnings: [String] = []) {
         self.imagesRecoded = imagesRecoded
         self.imagesSkipped = imagesSkipped
         self.softMasksDownsampled = softMasksDownsampled
         self.softMasksKept = softMasksKept
+        self.repaired = repaired
         self.warnings = warnings
     }
 }

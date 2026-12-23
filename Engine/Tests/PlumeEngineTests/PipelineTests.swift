@@ -149,6 +149,62 @@ struct Scratch {
         }
     }
 
+    /// Cancelling while the engine works (it has already written part of its output) throws `CancellationError`,
+    /// saves nothing next to the original and removes the work folder.
+    @Test(.timeLimit(.minutes(1)))
+    func cancelledRunLeavesNothingBehind() async throws {
+        let scratch = try Scratch()
+        defer { scratch.cleanUp() }
+        let engine = BlockingEngine()
+        let input = scratch.input
+        let task = Task {
+            try await CompressionPipeline.run(input: input, settings: Preset.screen.settings, engine: engine,
+                                              pageCounter: Self.onePage)
+        }
+        for await _ in engine.blocker.starts { break }
+        task.cancel()
+        let result = await task.result
+        guard case .failure(let error) = result, error is CancellationError else {
+            Issue.record("expected CancellationError, got \(result)")
+            return
+        }
+        #expect(try scratch.names() == ["in.pdf"])
+        #expect(try scratch.originalUnchanged())
+        let outputs = await engine.recorder.outputs
+        #expect(outputs.count == 1)
+        for output in outputs {
+            #expect(!FileManager.default.fileExists(atPath: output.path(percentEncoded: false)), "partial output")
+            let workFolder = output.deletingLastPathComponent().path(percentEncoded: false)
+            #expect(!FileManager.default.fileExists(atPath: workFolder), "the work folder is removed")
+        }
+    }
+
+    /// Core Graphics cannot open the original (a damaged file qpdf repairs): qpdf's page count of the original is
+    /// used instead, and the output still has to open and keep that count.
+    @Test func originalPageCountFallsBackToQpdf() async throws {
+        let scratch = try Scratch()
+        defer { scratch.cleanUp() }
+        let input = scratch.input
+        let coreGraphics: @Sendable (URL) -> Int? = { $0 == input ? nil : 2 }
+        let outcome = try await CompressionPipeline.run(input: input, settings: Preset.screen.settings,
+                                                        engine: FakeEngine(outputBytes: 4_000),
+                                                        pageCounter: coreGraphics, originalPageCounter: { _ in 2 })
+        guard case .compressed = outcome else {
+            Issue.record("expected .compressed, got \(outcome)")
+            return
+        }
+        await #expect(throws: PlumeError.outputInvalid) {
+            _ = try await CompressionPipeline.run(input: input, settings: Preset.screen.settings,
+                                                  engine: FakeEngine(outputBytes: 4_000),
+                                                  pageCounter: coreGraphics, originalPageCounter: { _ in 3 })
+        }
+        await #expect(throws: PlumeError.unreadable("the original could not be opened to check the result")) {
+            _ = try await CompressionPipeline.run(input: input, settings: Preset.screen.settings,
+                                                  engine: FakeEngine(outputBytes: 4_000),
+                                                  pageCounter: coreGraphics, originalPageCounter: { _ in nil })
+        }
+    }
+
     @Test func pageCountChangeIsRejected() async throws {
         let scratch = try Scratch()
         defer { scratch.cleanUp() }

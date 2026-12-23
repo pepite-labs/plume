@@ -27,11 +27,15 @@ public enum CompressionPipeline {
                       pageCounter: { pageCount($0) })
     }
 
-    /// Same as `run(input:settings:engine:progress:)`, with the page counter of the safety check injected (tests).
+    /// Same as `run(input:settings:engine:progress:)`, with the page counters of the safety check injected (tests).
+    /// `originalPageCounter` is used only when `pageCounter` cannot open the original: Core Graphics may refuse a
+    /// damaged file that qpdf repairs (`CompressionReport.repaired`), so qpdf counts its pages instead.
     @concurrent
     static func run(input: URL, settings: CompressionSettings, engine: any PdfCompressionEngine,
                     progress: (@Sendable (Int, Int) -> Void)? = nil,
-                    pageCounter: @Sendable (URL) -> Int?) async throws -> CompressionOutcome {
+                    pageCounter: @Sendable (URL) -> Int?,
+                    originalPageCounter: @Sendable (URL) -> Int? = { CompressionPipeline.qpdfPageCount($0) })
+        async throws -> CompressionOutcome {
         let fileManager = FileManager.default
         let before = try fileSize(input)
 
@@ -50,8 +54,8 @@ public enum CompressionPipeline {
                                                progress: progress)
         try Task.checkCancellation()
 
-        // Safety net: the result must open and keep every page.
-        guard let pagesIn = pageCounter(input) else {
+        // Safety net: the result must open (in Core Graphics) and keep every page.
+        guard let pagesIn = pageCounter(input) ?? originalPageCounter(input) else {
             throw PlumeError.unreadable("the original could not be opened to check the result")
         }
         guard fileManager.fileExists(atPath: temporary.path(percentEncoded: false)),
@@ -75,6 +79,13 @@ public enum CompressionPipeline {
     static func pageCount(_ url: URL) -> Int? {
         guard let document = CGPDFDocument(url as CFURL) else { return nil }
         return document.numberOfPages
+    }
+
+    /// The number of pages qpdf sees (repairing the file if needed), or nil when it cannot read the file. The qpdf
+    /// document never leaves this call.
+    static func qpdfPageCount(_ url: URL) -> Int? {
+        guard let document = try? QPDFDocument(reading: url) else { return nil }
+        return document.pageCount
     }
 
     static func fileSize(_ url: URL) throws -> Int64 {

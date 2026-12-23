@@ -322,7 +322,7 @@ def already_optimised(g, path):
 
 
 def encrypted(g, path):
-    """Encrypted with a user password: Plume refuses it (P5)."""
+    """Encrypted with a user password: Plume refuses it, the file needs a password (P5)."""
     from reportlab.lib import pdfencrypt
     enc = pdfencrypt.StandardEncryption("plume-test", ownerPassword="plume-owner", strength=128)
     c = canvas.Canvas(path, pagesize=A4, invariant=1, pageCompression=1, encrypt=enc)
@@ -330,7 +330,7 @@ def encrypted(g, path):
     c.showPage()
     c.save()
     return {"kind": "encrypted", "pages": 1, "has_text": True, "images": 0, "user_password": "plume-test",
-            "expected": {p: "encrypted" for p in PRESETS}}
+            "expected": {p: "passwordRequired" for p in PRESETS}}
 
 
 def signature_document(path, signed):
@@ -540,11 +540,108 @@ def smask_photo(g, path):
             "expected": {p: "compressed" for p in PRESETS}, "screen_max_ratio": 0.40}
 
 
+# ---------------------------------------------------------------- refusals and damaged files (M1)
+# Added after the files above, so their bytes do not change: they only draw from the seeded generator once every
+# earlier file is written.
+
+def restricted(g, path):
+    """Encrypted with an empty user password and an owner password with restrictions: it opens without a password, but
+    its author restricted changes. Plume leaves it as it is (P5)."""
+    from reportlab.lib import pdfencrypt
+    enc = pdfencrypt.StandardEncryption("", ownerPassword="plume-owner", canPrint=1, canModify=0, canCopy=0,
+                                        canAnnotate=0, strength=128)
+    c = canvas.Canvas(path, pagesize=A4, invariant=1, pageCompression=1, encrypt=enc)
+    g.paragraph(c, 50, A4[1] - 60, A4[0] - 100, 10)
+    c.showPage()
+    c.save()
+    return {"kind": "restricted", "pages": 1, "has_text": True, "images": 0, "owner_password": "plume-owner",
+            "expected": {p: "restricted" for p in PRESETS}}
+
+
+def photo_document(g, pages, w, h):
+    """A rawpdf.Writer holding ``pages`` pages, each with one Flate RGB photo of w×h px over a coloured band and no
+    text; the images are written first and the page tree and catalog last."""
+    W = rawpdf.Writer()
+    photos = [W.add_stream(g.photo(w, h).tobytes(), {"Type": Name("XObject"), "Subtype": Name("Image"), "Width": w,
+                                                     "Height": h, "BitsPerComponent": 8,
+                                                     "ColorSpace": Name("DeviceRGB")}) for _ in range(pages)]
+    pages_root = W.reserve()
+    page_refs = []
+    for ref in photos:
+        content = W.add_stream(b"0.2 0.35 0.7 rg 0 0 595 120 re f\nq 535 0 0 401 30 220 cm /Im0 Do Q\n")
+        page_refs.append(W.add({"Type": Name("Page"), "Parent": pages_root, "MediaBox": [0, 0, 595, 842],
+                                "Contents": content, "Resources": {"XObject": {"Im0": ref}}}))
+    W.add({"Type": Name("Pages"), "Kids": page_refs, "Count": len(page_refs)}, ref=pages_root)
+    root = W.add({"Type": Name("Catalog"), "Pages": pages_root})
+    return W, root
+
+
+XREF_SHIFT = 7
+
+
+def shift_xref(data, shift):
+    """``data`` with every in-use entry of its (single, classic) xref table moved ``shift`` bytes further: the table
+    still parses, but no entry points at its object any more."""
+    start = int(data[data.rindex(b"startxref\n") + len(b"startxref\n"):].split(b"\n", 1)[0])
+    head, table = data[:start], data[start:]
+    end = table.index(b"trailer\n")
+    lines = table[:end].split(b"\n")
+    for i, line in enumerate(lines):
+        if len(line) == 19 and line.endswith(b" 00000 n "):            # 20-byte entries with their "\n"
+            lines[i] = b"%010d 00000 n " % (int(line[:10]) + shift)
+    return head + b"\n".join(lines) + table[end:]
+
+
+def damaged_xref(g, path):
+    """A valid two-page photo document whose xref entries all point 7 bytes past their objects (same length, valid
+    syntax): qpdf rebuilds the table while reading it and warns, so the file is compressed and reported as repaired.
+    No text: the original is damaged, so its text extraction is not a reference."""
+    w, h = g.px(1000), g.px(750)
+    W, root = photo_document(g, 2, w, h)
+    W.write(path, root)
+    with open(path, "rb") as f:
+        data = f.read()
+    with open(path, "wb") as f:
+        f.write(shift_xref(data, XREF_SHIFT))
+    return {"kind": "damaged", "pages": 2, "has_text": False, "images": 2, "image_px": [w, h], "repaired": True,
+            "xref_shift": XREF_SHIFT, "expected": {p: "compressed" for p in PRESETS}}
+
+
+TRUNCATED_FRACTION = 0.4
+
+
+def truncated(g, path):
+    """The first 40 % of a valid two-page photo document written by rawpdf.py: the cut falls in the image data, before
+    the page tree, the catalog and the xref table, so the file cannot be repaired. Plume must refuse it as unreadable,
+    never crash."""
+    w, h = g.px(800), g.px(600)
+    W, root = photo_document(g, 2, w, h)
+    W.write(path, root)
+    with open(path, "rb") as f:
+        data = f.read()
+    with open(path, "wb") as f:
+        f.write(data[:int(len(data) * TRUNCATED_FRACTION)])
+    return {"kind": "truncated", "pages": 0, "has_text": False, "images": 0, "complete_bytes": len(data),
+            "expected": {p: "unreadable" for p in PRESETS}}
+
+
+def not_a_pdf(g, path):
+    """32 KiB of seeded random bytes under a .pdf name (its own generator, SEED + 1): refused as unreadable."""
+    data = random.Random(SEED + 1).randbytes(32768)
+    assert b"%PDF-" not in data
+    with open(path, "wb") as f:
+        f.write(data)
+    return {"kind": "notPdf", "pages": 0, "has_text": False, "images": 0,
+            "expected": {p: "unreadable" for p in PRESETS}}
+
+
 FILES = (("scan-colour-300dpi.pdf", scan_colour), ("scan-grey-300dpi.pdf", scan_grey),
          ("phone-photos.pdf", phone_photos), ("mixed-text-photos.pdf", mixed), ("text-only.pdf", text_only),
          ("vector-only.pdf", vector_only), ("already-optimised.pdf", already_optimised),
          ("edge-cases.pdf", edge_cases), ("encrypted.pdf", encrypted), ("signed.pdf", signed),
-         ("unsigned-signature-field.pdf", unsigned_field), ("smask-photo.pdf", smask_photo))
+         ("unsigned-signature-field.pdf", unsigned_field), ("smask-photo.pdf", smask_photo),
+         ("restricted.pdf", restricted), ("damaged-xref.pdf", damaged_xref), ("truncated.pdf", truncated),
+         ("not-a-pdf.pdf", not_a_pdf))
 
 
 def main(argv=None):
@@ -567,7 +664,8 @@ def main(argv=None):
         files[name] = entry
     manifest = {"generator": "tools/corpus/make_corpus.py", "seed": SEED, "small": a.small,
                 "presets": list(PRESETS), "skip_reasons": list(SKIP_REASONS),
-                "outcomes": ["compressed", "alreadyOptimised", "encrypted", "signed", "any"],
+                "outcomes": ["compressed", "alreadyOptimised", "passwordRequired", "restricted", "signed",
+                             "unreadable", "any"],
                 "thresholds_note": "screen_max_ratio = provisional upper bound of bytes_out / bytes_in with the "
                                    "qpdf+ImageIO engine and the Screen preset; full corpus only (small = false)",
                 "python": sys.version.split()[0], "files": files}

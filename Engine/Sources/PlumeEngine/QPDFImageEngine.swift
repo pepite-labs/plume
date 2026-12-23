@@ -20,7 +20,8 @@ import Foundation
 /// Flate-encodes on write, when that makes it smaller; a mask shared by several images is handled once, at the size
 /// of the first. Other soft masks keep their size (`CompressionReport.softMasksKept`), as do explicit /Mask streams:
 /// ISO 32000-1 allows it (8.9.6.3 and 11.6.5.3: the mask is mapped to the same unit square as the image, its size may
-/// differ, except with /Matte). Encrypted and signed files are refused (P5).
+/// differ, except with /Matte). Files that need a password, carry restrictions or are signed are refused (P5); a
+/// damaged file that qpdf repairs while reading it is compressed, with `CompressionReport.repaired`.
 public struct QPDFImageEngine: PdfCompressionEngine {
     public let id = "qpdf-imageio"
 
@@ -40,14 +41,19 @@ public struct QPDFImageEngine: PdfCompressionEngine {
     /// The version of the linked qpdf library, for reports and the About box.
     public static var qpdfVersion: String { QPDFDocument.libraryVersion }
 
-    /// Progress steps: one per image reached from the pages, (0, n) before the first.
+    /// Progress steps: one per image reached from the pages, (0, n) before the first. Cancellation is checked between
+    /// images; a cancelled run throws `CancellationError` before qpdf writes `output`.
     @concurrent
     public func compress(input: URL, output: URL, settings: CompressionSettings,
                          progress: (@Sendable (Int, Int) -> Void)?) async throws -> CompressionReport {
-        try PDFPreflight.check(input)
+        let preflight = try PDFPreflight.check(input)
         try Task.checkCancellation()
         let document = try QPDFDocument(job: QPDFDocument.cleanupJob(input: input, output: output))
         var report = CompressionReport()
+        // qpdf repairs a damaged file as it reads it, and warns: checked right after the preflight's qpdf_read and
+        // after the job's qpdfjob_create_qpdf (both read the original).
+        report.repaired = preflight.repaired || !document.readWarnings.isEmpty
+        report.warnings = Array((preflight.warnings.isEmpty ? document.readWarnings : preflight.warnings).prefix(20))
 
         let images = try Self.collectImages(document)
         document.releaseHandles()

@@ -27,11 +27,15 @@ extension PdfCompressionEngine {
 
 /// Errors reported by the engine and the pipeline. The app turns them into user-facing messages.
 public enum PlumeError: Error, Equatable, Sendable {
-    /// The file is encrypted (it needs a password, or it carries encryption that Plume does not remove).
-    case encrypted
+    /// The file needs a password to open (qpdf `qpdf_e_password`). Plume does not ask for passwords in M1.
+    case passwordRequired
+    /// The file opens without a password but is encrypted (usually with restrictions set by its author: editing,
+    /// printing, copying). Plume does not rewrite it (product decision P5).
+    case restricted
     /// The file carries a digital signature: rewriting it would invalidate the signature (product decision P5).
     case signed
-    /// The file could not be read as a PDF.
+    /// The file is not a PDF, or it is too damaged to be read (a file qpdf can repair is not refused: see
+    /// `CompressionReport.repaired`). The text is for logs, not for the user.
     case unreadable(String)
     /// The engine failed while processing a readable file.
     case engine(String)

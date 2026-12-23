@@ -99,9 +99,22 @@ enum Thresholds {
         #expect(QPDFLosslessEngine.qpdfVersion == "12.4.4")
     }
 
-    /// The app's pipeline on every corpus file, for each preset: outcome as the manifest says, original untouched,
-    /// nothing saved unless at least 5 % smaller, and for a saved file: same pages, same text, PSNR above the floor,
-    /// and the Screen size thresholds.
+    /// The manifest outcomes that are refusals, and whether `error` is the one `expected` names.
+    static let refusals: Set<String> = ["passwordRequired", "restricted", "signed", "unreadable"]
+
+    static func isExpected(_ error: PlumeError, _ expected: String) -> Bool {
+        switch (expected, error) {
+        case ("passwordRequired", .passwordRequired), ("restricted", .restricted), ("signed", .signed),
+             ("unreadable", .unreadable):
+            true
+        default:
+            false
+        }
+    }
+
+    /// The app's pipeline on every corpus file, for each preset: outcome as the manifest says (refusals included),
+    /// original untouched, nothing saved unless at least 5 % smaller, and for a saved file: same pages, same text,
+    /// PSNR above the floor, the Screen size thresholds, and `repaired` only where the manifest says so.
     @Test(arguments: Preset.allCases)
     func pipelineOnTheCorpus(preset: Preset) async throws {
         guard let manifest = Corpus.manifest() else { return }
@@ -119,10 +132,7 @@ enum Thresholds {
                 outcome = try await CompressionPipeline.run(input: input, settings: preset.settings,
                                                           engine: QPDFImageEngine())
             } catch let error as PlumeError {
-                switch (expected, error) {
-                case ("encrypted", .encrypted), ("signed", .signed):
-                    break
-                default:
+                if !Self.isExpected(error, expected) {
                     Issue.record("\(label): \(error)")
                 }
                 #expect(try work.names() == [name], "\(label): nothing saved after an error")
@@ -130,7 +140,7 @@ enum Thresholds {
                 continue
             }
 
-            #expect(expected != "encrypted" && expected != "signed", "\(label): should have been refused")
+            #expect(!Self.refusals.contains(expected), "\(label): should have been refused as \(expected)")
             #expect(try Data(contentsOf: input) == Data(contentsOf: source), "\(label): original unchanged")
             switch outcome {
             case .alreadyOptimised(let before, let after):
@@ -145,13 +155,20 @@ enum Thresholds {
                 #expect(Double(after) <= Double(before) * (1 - CompressionPipeline.minimumSaving), "\(label)")
                 #expect(try work.names() == [name, output.lastPathComponent], "\(label)")
                 #expect(PDFInspector.pageCount(output) == entry.pages, "\(label): page count")
+                #expect(report.repaired == (entry.repaired ?? false), "\(label): repaired \(report.warnings)")
                 if entry.hasText {
                     let textIn = await PDFInspector.pageTexts(input)
                     let textOut = await PDFInspector.pageTexts(output)
                     #expect(textIn != nil && textIn == textOut, "\(label): text kept")
                 }
-                let psnr = PDFInspector.psnr(original: input, output: output)
-                #expect((psnr ?? 0) >= Thresholds.minimumPSNR(preset), "\(label): PSNR \(psnr ?? -1)")
+                // A damaged original that qpdf repairs may be refused by Core Graphics: no reference render, so the
+                // fidelity check is skipped for it (only for a file the manifest marks as repaired).
+                if entry.repaired == true && PDFInspector.render(input) == nil {
+                    print("note: \(label): Core Graphics cannot render the damaged original; PSNR not checked")
+                } else {
+                    let psnr = PDFInspector.psnr(original: input, output: output)
+                    #expect((psnr ?? 0) >= Thresholds.minimumPSNR(preset), "\(label): PSNR \(psnr ?? -1)")
+                }
                 if expected == "compressed" && entry.images > 0 {
                     #expect(report.imagesRecoded > 0, "\(label): images re-encoded")
                 }
@@ -308,7 +325,8 @@ enum Thresholds {
         #expect((psnr ?? 0) >= Thresholds.minimumPSNR(preset), "PSNR \(psnr ?? -1)")
     }
 
-    @Test(arguments: [("encrypted.pdf", PlumeError.encrypted), ("signed.pdf", PlumeError.signed)])
+    @Test(arguments: [("encrypted.pdf", PlumeError.passwordRequired), ("restricted.pdf", PlumeError.restricted),
+                      ("signed.pdf", PlumeError.signed)])
     func protectedFilesAreRefused(name: String, error: PlumeError) async throws {
         guard let input = Corpus.file(name) else { return }
         let work = try WorkFolder()
@@ -321,6 +339,47 @@ enum Thresholds {
             }
             #expect(!FileManager.default.fileExists(atPath: output.path(percentEncoded: false)), "\(engine.id)")
         }
+    }
+
+    /// Not a PDF, or cut before its page tree: every engine refuses it as unreadable (never a crash), and nothing is
+    /// written.
+    @Test(arguments: ["truncated.pdf", "not-a-pdf.pdf"])
+    func unreadableFilesAreRefused(name: String) async throws {
+        guard let input = Corpus.file(name) else { return }
+        let work = try WorkFolder()
+        defer { work.remove() }
+        let engines: [any PdfCompressionEngine] = [QPDFImageEngine(), QPDFLosslessEngine(), PdfKitEngine()]
+        for engine in engines {
+            let output = work.file("\(engine.id).pdf")
+            do {
+                _ = try await engine.compress(input: input, output: output, settings: Preset.screen.settings)
+                Issue.record("\(name) \(engine.id): should have been refused")
+            } catch let error as PlumeError {
+                guard case .unreadable = error else {
+                    Issue.record("\(name) \(engine.id): \(error)")
+                    continue
+                }
+            }
+            #expect(!FileManager.default.fileExists(atPath: output.path(percentEncoded: false)), "\(engine.id)")
+        }
+    }
+
+    /// damaged-xref.pdf: qpdf rebuilds the xref table while reading it; the preflight and the engine report the file
+    /// as repaired, and the output keeps its pages. An undamaged file is not reported as repaired.
+    @Test func damagedFileIsRepaired() async throws {
+        guard let input = Corpus.file("damaged-xref.pdf"), let clean = Corpus.file("phone-photos.pdf") else { return }
+        let preflight = try PDFPreflight.check(input)
+        #expect(preflight.repaired, "\(preflight.warnings)")
+        #expect(try PDFPreflight.check(clean).repaired == false)
+        let work = try WorkFolder()
+        defer { work.remove() }
+        let output = work.file("out.pdf")
+        let report = try await QPDFImageEngine().compress(input: input, output: output,
+                                                          settings: Preset.screen.settings)
+        #expect(report.repaired, "\(report.warnings)")
+        #expect(!report.warnings.isEmpty)
+        #expect(report.imagesRecoded == 2, "\(report)")
+        #expect(PDFInspector.pageCount(output) == 2)
     }
 
     /// An empty signature field with /SigFlags 1 is not a signature: the file is not refused.

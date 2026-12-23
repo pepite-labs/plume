@@ -23,7 +23,10 @@ import rawpdf  # noqa: E402
 PAGE = re.compile(rb"/Type\s*/Page(?![A-Za-z])")
 EXPECTED_FILES = {"scan-colour-300dpi.pdf", "scan-grey-300dpi.pdf", "phone-photos.pdf", "mixed-text-photos.pdf",
                   "text-only.pdf", "vector-only.pdf", "already-optimised.pdf", "edge-cases.pdf", "encrypted.pdf",
-                  "signed.pdf", "unsigned-signature-field.pdf", "smask-photo.pdf"}
+                  "signed.pdf", "unsigned-signature-field.pdf", "smask-photo.pdf", "restricted.pdf",
+                  "damaged-xref.pdf", "truncated.pdf", "not-a-pdf.pdf"}
+UNREADABLE = {"truncated.pdf", "not-a-pdf.pdf"}                       # not complete PDF files on purpose
+XREF_ENTRY = re.compile(rb"^(\d{10}) 00000 n $", re.M)
 
 
 def generate(out):
@@ -77,14 +80,22 @@ class CorpusTest(unittest.TestCase):
             self.assertGreater(f[name]["screen_max_ratio"], 0)
         for name in ("text-only.pdf", "vector-only.pdf", "already-optimised.pdf"):
             self.assertEqual(set(f[name]["expected"].values()), {"alreadyOptimised"}, name)
-        self.assertEqual(set(f["encrypted.pdf"]["expected"].values()), {"encrypted"})
+        self.assertEqual(set(f["encrypted.pdf"]["expected"].values()), {"passwordRequired"})
+        self.assertEqual(set(f["restricted.pdf"]["expected"].values()), {"restricted"})
         self.assertEqual(set(f["signed.pdf"]["expected"].values()), {"signed"})
+        self.assertEqual(set(f["damaged-xref.pdf"]["expected"].values()), {"compressed"})
+        self.assertIs(f["damaged-xref.pdf"]["repaired"], True)
+        self.assertEqual([n for n, e in f.items() if e.get("repaired")], ["damaged-xref.pdf"])
+        for name in UNREADABLE:
+            self.assertEqual(set(f[name]["expected"].values()), {"unreadable"}, name)
         self.assertEqual(set(f["unsigned-signature-field.pdf"]["expected"].values()), {"any"})
         self.assertTrue(f["mixed-text-photos.pdf"]["has_text"])
         self.assertFalse(f["phone-photos.pdf"]["has_text"])
 
     def test_files_are_pdfs_with_the_announced_page_count(self):
         for name, e in self.manifest["files"].items():
+            if name in UNREADABLE:
+                continue
             data = self.read(name)
             self.assertTrue(data.startswith(b"%PDF-"), name)
             self.assertIn(b"%%EOF", data[-32:], name)
@@ -115,6 +126,45 @@ class CorpusTest(unittest.TestCase):
         self.assertIn(b"/FT /Sig", data)
         self.assertNotRegex(data, rb"/FT /Sig [^\n]*/V ")
         self.assertNotIn(b"/Type /Sig", data)
+
+    def test_restricted_file_is_encrypted_without_a_user_password(self):
+        data = self.read("restricted.pdf")
+        self.assertIn(b"/Encrypt", data)
+        e = self.manifest["files"]["restricted.pdf"]
+        self.assertNotIn("user_password", e)
+        self.assertEqual(e["owner_password"], "plume-owner")
+        # The permissions word /P must deny modifying (bit 4) and copying (bit 5) but allow printing (bit 3).
+        p = int(re.search(rb"/P (-?\d+)", data).group(1))
+        self.assertTrue(p & (1 << 2))
+        self.assertFalse(p & (1 << 3))
+        self.assertFalse(p & (1 << 4))
+
+    def test_damaged_xref_entries_all_miss_their_objects_by_the_shift(self):
+        data = self.read("damaged-xref.pdf")
+        shift = self.manifest["files"]["damaged-xref.pdf"]["xref_shift"]
+        self.assertGreater(shift, 0)
+        start = int(re.search(rb"startxref\n(\d+)\n%%EOF\n\Z", data).group(1))
+        self.assertTrue(data[start:].startswith(b"xref\n"))                # the table itself is where it says
+        offsets = [int(m) for m in XREF_ENTRY.findall(data[start:])]
+        self.assertGreater(len(offsets), 5)
+        for i, off in enumerate(offsets, 1):
+            self.assertFalse(data[off:].startswith(b"%d 0 obj" % i), i)
+            self.assertTrue(data[off - shift:].startswith(b"%d 0 obj\n" % i), i)
+        self.assertEqual(data.count(b"/Subtype /Image"), 2)
+
+    def test_truncated_file_stops_before_the_page_tree(self):
+        data = self.read("truncated.pdf")
+        e = self.manifest["files"]["truncated.pdf"]
+        self.assertTrue(data.startswith(b"%PDF-"))
+        self.assertEqual(len(data), int(e["complete_bytes"] * 0.4))
+        for token in (b"/Catalog", b"/Type /Pages", b"/Type /Page", b"xref", b"trailer", b"startxref", b"%%EOF"):
+            self.assertNotIn(token, data, token)
+
+    def test_not_a_pdf_is_random_bytes(self):
+        data = self.read("not-a-pdf.pdf")
+        self.assertEqual(len(data), 32768)
+        self.assertNotIn(b"%PDF-", data)
+        self.assertNotIn(b"trailer", data)
 
     def test_edge_cases_hold_one_image_per_skip_rule(self):
         e = self.manifest["files"]["edge-cases.pdf"]
@@ -182,6 +232,17 @@ class InsideRepoTest(unittest.TestCase):
             with mock.patch.object(make_corpus.subprocess, "run", side_effect=FileNotFoundError("git")):
                 self.assertTrue(make_corpus.inside_repo(os.path.join(d, "repo", "a", "b")))
                 self.assertFalse(make_corpus.inside_repo(os.path.join(d, "plain", "out")))
+
+
+class ShiftXrefTest(unittest.TestCase):
+    def test_only_in_use_entries_move(self):
+        import make_corpus
+        data = (b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\nxref\n0 2\n0000000000 65535 f \n0000000009 00000 n \n"
+                b"trailer\n<</Size 2>>\nstartxref\n29\n%%EOF\n")
+        self.assertEqual(data[29:34], b"xref\n")
+        out = make_corpus.shift_xref(data, 7)
+        self.assertEqual(len(out), len(data))
+        self.assertIn(b"0000000000 65535 f \n0000000016 00000 n \ntrailer", out)
 
 
 class RawPdfTest(unittest.TestCase):

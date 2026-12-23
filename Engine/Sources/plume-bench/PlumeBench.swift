@@ -152,7 +152,8 @@ struct Bench {
     func measure(_ run: Run, file: String, entry: CorpusManifest.File, input: URL, bytesIn: Int64, pagesIn: Int?,
                  textsIn: [String]?, work: URL) async -> Row {
         var row = Row(file: file, engine: run.engine, preset: run.preset, pagesIn: pagesIn, bytesIn: bytesIn)
-        let refused = Set(entry.expected.values).isDisjoint(with: ["encrypted", "signed"]) == false
+        let refused = !Set(entry.expected.values).isDisjoint(with: ["passwordRequired", "restricted", "signed",
+                                                                    "unreadable"])
         if case .ghostscript = run.kind, refused {
             row.outcome = "not run"
             row.notes = "Plume refuses this file"
@@ -174,8 +175,10 @@ struct Bench {
         } catch let error as PlumeError {
             row.milliseconds = Self.milliseconds(clock.now - start)
             switch error {
-            case .encrypted: row.outcome = "refused: encrypted"
+            case .passwordRequired: row.outcome = "refused: password required"
+            case .restricted: row.outcome = "refused: restricted"
             case .signed: row.outcome = "refused: signed"
+            case .unreadable: row.outcome = "refused: unreadable"
             default:
                 row.outcome = "error"
                 row.notes = "\(error)"
@@ -200,6 +203,9 @@ struct Bench {
                 .map { "\($0.key.rawValue)=\($0.value)" }.joined(separator: " ")
             if !report.warnings.isEmpty {
                 row.notes = "\(report.warnings.count) warning(s): \(report.warnings[0])"
+            }
+            if report.repaired {
+                row.notes = row.notes.isEmpty ? "repaired" : "repaired; " + row.notes
             }
         }
         if entry.hasText {

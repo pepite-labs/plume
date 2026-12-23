@@ -5,7 +5,7 @@ import Foundation
 ///
 /// A `qpdf_data` is not thread-safe, so this class is not `Sendable`: it is created, used and released inside one
 /// function call and never crosses a task. Two ways to open a file:
-/// - `QPDFDocument(reading:)`: plain `qpdf_read`, for checks (encrypted, signed);
+/// - `QPDFDocument(reading:)`: plain `qpdf_read`, for checks (password, restrictions, signature);
 /// - `QPDFDocument(job:)`: the first stage of a qpdfjob (`qpdfjob_create_qpdf`), so that objects can be edited
 ///   before `write()` runs the second stage (`qpdfjob_write_qpdf`) with the job's lossless options.
 ///
@@ -13,9 +13,15 @@ import Foundation
 /// `qpdf_has_error` after the calls that can fail; `takeError()` clears the pending error, so `qpdf_cleanup` never
 /// warns about an unhandled one. Buffers from `qpdf_oh_get_stream_data` are freed with `qpdf_oh_free_buffer` on
 /// every path.
+///
+/// Both ways collect the warnings qpdf issued while opening the file (`readWarnings`): qpdf repairs a damaged file
+/// as it reads it (a broken cross-reference table is rebuilt, `QPDF::reconstruct_xref`) and says so with warnings,
+/// so a non-empty list means « damaged but repaired » (`CompressionReport.repaired`).
 final class QPDFDocument {
     let qpdf: qpdf_data
     private let job: qpdfjob_handle?
+    /// The warnings qpdf issued while opening the file (at most 20), consumed from the `qpdf_data` at that point.
+    let readWarnings: [String]
 
     /// The version of the linked qpdf library.
     static var libraryVersion: String {
@@ -23,14 +29,16 @@ final class QPDFDocument {
         return String(cString: version)
     }
 
-    /// Opens `url` without a password. Throws `.encrypted` when qpdf needs a password, `.unreadable` when it cannot
-    /// read the file.
+    /// Opens `url` without a password. Throws `.passwordRequired` when qpdf needs a password, `.unreadable` when it
+    /// cannot read the file (not a PDF, or too damaged to be repaired).
     init(reading url: URL) throws {
         var handle: qpdf_data? = qpdf_init()
         guard let qpdf = handle else {
             throw PlumeError.engine("qpdf_init failed")
         }
         qpdf_silence_errors(qpdf)
+        // Warnings stay available through qpdf_next_warning; they are only not printed to stderr (qpdf-c.h).
+        qpdf_set_suppress_warnings(qpdf, 1)
         _ = url.withUnsafeFileSystemRepresentation { path in
             qpdf_read(qpdf, path, nil)
         }
@@ -39,10 +47,11 @@ final class QPDFDocument {
             let isPassword = qpdf_get_error_code(qpdf, error) == qpdf_e_password
             let text = qpdf_get_error_full_text(qpdf, error).map { String(cString: $0) } ?? "unknown qpdf error"
             qpdf_cleanup(&handle)
-            throw isPassword ? PlumeError.encrypted : PlumeError.unreadable(text)
+            throw isPassword ? PlumeError.passwordRequired : PlumeError.unreadable(text)
         }
         self.qpdf = qpdf
         self.job = nil
+        self.readWarnings = Self.drainWarnings(qpdf)
     }
 
     /// Runs the first stage of a qpdf job described by `json` (qpdf's job JSON). The input file and the output file
@@ -63,6 +72,9 @@ final class QPDFDocument {
         qpdf_silence_errors(qpdf)
         self.qpdf = qpdf
         self.job = job
+        // The job's first stage has read the file: its warnings are the read warnings. Consuming them here means
+        // `write()` only reports the warnings issued afterwards (QPDFJob::writeQPDF checks QPDF::anyWarnings).
+        self.readWarnings = Self.drainWarnings(qpdf)
     }
 
     deinit {
@@ -125,6 +137,11 @@ final class QPDFDocument {
 
     /// The warnings qpdf has collected so far (at most `limit`); they are consumed.
     func takeWarnings(limit: Int = 20) -> [String] {
+        Self.drainWarnings(qpdf, limit: limit)
+    }
+
+    /// Consumes every pending warning of `qpdf` and returns the text of the first `limit`.
+    private static func drainWarnings(_ qpdf: qpdf_data, limit: Int = 20) -> [String] {
         var warnings: [String] = []
         while qpdf_more_warnings(qpdf) != 0 {
             let warning = qpdf_next_warning(qpdf)
@@ -371,15 +388,26 @@ struct ObjectID: Hashable, Sendable {
 
 /// Checks run before any engine touches a file (product decision P5).
 public enum PDFPreflight {
-    /// Throws `.encrypted` when the file is encrypted or needs a password, `.signed` when it carries a digital
-    /// signature, `.unreadable` when qpdf cannot read it.
-    public static func check(_ input: URL) throws {
+    /// What the checks found on a file that may be compressed.
+    public struct Result: Equatable, Sendable {
+        /// qpdf issued warnings while reading the file: it is damaged, and qpdf repaired it as it read it.
+        public var repaired: Bool
+        /// The first read warnings (at most 20), for reports.
+        public var warnings: [String]
+    }
+
+    /// Throws `.passwordRequired` when the file needs a password, `.restricted` when it opens without one but is
+    /// encrypted (usually with restrictions), `.signed` when it carries a digital signature, `.unreadable` when
+    /// qpdf cannot read it (not a PDF, or too damaged to be repaired).
+    @discardableResult
+    public static func check(_ input: URL) throws -> Result {
         let document = try QPDFDocument(reading: input)
         if document.isEncrypted {
-            throw PlumeError.encrypted
+            throw PlumeError.restricted
         }
         if document.isSigned {
             throw PlumeError.signed
         }
+        return Result(repaired: !document.readWarnings.isEmpty, warnings: document.readWarnings)
     }
 }

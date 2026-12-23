@@ -53,13 +53,17 @@ final class CompressionModel {
             return ""
         case .working(let fileName):
             return String(localized: "Compressing \(fileName)…")
-        case .done(.compressed(let output, let before, let after, _), let fileName):
+        case .done(.compressed(let output, let before, let after, let report), let fileName):
             let saving = before > 0 ? Double(after - before) / Double(before) : 0
             let beforeText = before.formatted(.byteCount(style: .file))
             let afterText = after.formatted(.byteCount(style: .file))
             let savingText = saving.formatted(.percent.precision(.fractionLength(0)))
             let outputName = output.lastPathComponent
-            return String(localized: "\(fileName): \(beforeText) → \(afterText) (\(savingText)). Saved as “\(outputName)”.")
+            let result = String(localized: "\(fileName): \(beforeText) → \(afterText) (\(savingText)). Saved as “\(outputName)”.")
+            guard report.repaired else { return result }
+            let note = String(
+                localized: "Note: the original file was damaged; Plume repaired it in the compressed copy.")
+            return result + " " + note
         case .done(.alreadyOptimised, let fileName):
             return String(localized: "\(fileName) is already optimised; nothing was saved.")
         case .failed(let fileName, let error):
@@ -73,12 +77,14 @@ final class CompressionModel {
             return String(localized: "an unexpected error occurred.")
         }
         switch error {
-        case .encrypted:
-            return String(localized: "the file is protected by a password or encrypted.")
+        case .passwordRequired:
+            return String(localized: "the file needs a password to open. Plume does not open password-protected files.")
+        case .restricted:
+            return String(localized: "the file is encrypted by its author, so Plume leaves it as it is.")
         case .signed:
             return String(localized: "the file is digitally signed, and compressing it would invalidate the signature.")
         case .unreadable:
-            return String(localized: "the file could not be read as a PDF.")
+            return String(localized: "the file is not a PDF, or it is too damaged to be read.")
         case .outputInvalid:
             return String(localized: "the result did not pass the safety check, so nothing was saved.")
         case .tooManyNames:

@@ -8,7 +8,8 @@ public struct CorpusManifest: Decodable, Sendable {
         public var pages: Int
         public var hasText: Bool
         public var images: Int
-        /// The expected outcome per preset raw value: "compressed", "alreadyOptimised", "encrypted", "signed", "any".
+        /// The expected outcome per preset raw value: "compressed", "alreadyOptimised", "passwordRequired",
+        /// "restricted", "signed", "unreadable", "any".
         public var expected: [String: String]
         public var bytes: Int
         /// Provisional upper bound of bytes out / bytes in with the qpdf+ImageIO engine and the Screen preset.
@@ -23,6 +24,8 @@ public struct CorpusManifest: Decodable, Sendable {
         public var smaskImages: Int?
         public var smaskMasks: Int?
         public var smaskResamplable: Int?
+        /// damaged-xref.pdf: true when qpdf must repair the file while reading it (`CompressionReport.repaired`).
+        public var repaired: Bool?
 
         enum CodingKeys: String, CodingKey {
             case kind, pages, images, expected, bytes
@@ -34,6 +37,7 @@ public struct CorpusManifest: Decodable, Sendable {
             case smaskImages = "smask_images"
             case smaskMasks = "smask_masks"
             case smaskResamplable = "smask_resamplable"
+            case repaired
         }
     }
 
