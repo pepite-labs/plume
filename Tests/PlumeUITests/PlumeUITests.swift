@@ -2,33 +2,55 @@ import XCTest
 
 /// UI tests of the main window. CI passes the generated corpus folder as TEST_RUNNER_PLUME_CORPUS_DIR (xcodebuild
 /// strips the prefix) and sets TEST_RUNNER_PLUME_REQUIRE_CORPUS, which turns a missing corpus into a failure.
+///
+/// Element queries are scoped to the main window; `app.windows` and the accessibility audit are application-wide. An
+/// application-wide snapshot also walks the menu bar, and on CI images where the icon services are wedged, opening the
+/// Apple menu's recent items for inspection blocks the app's main thread (spindump of the first Intel run); CI
+/// clears the recent items and restarts the icon services before these tests.
 final class PlumeUITests: XCTestCase {
+    /// Launches the app and waits for its window, with a generous timeout for slow CI machines.
+    @MainActor
+    private func launch(_ app: XCUIApplication) -> XCUIElement {
+        app.launch()
+        app.activate()
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 60), "main window")
+        return window
+    }
+
+    @MainActor
+    private func element(_ identifier: String, in window: XCUIElement) -> XCUIElement {
+        window.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
     @MainActor
     func testMainWindow() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
-        app.activate()
+        let window = launch(app)
 
-        let dropZone = app.descendants(matching: .any).matching(identifier: "dropZone").firstMatch
-        let openButton = app.buttons["openButton"]
-        let presetPicker = app.descendants(matching: .any).matching(identifier: "presetPicker").firstMatch
-        XCTAssertTrue(dropZone.waitForExistence(timeout: 10), "drop zone")
-        XCTAssertTrue(openButton.exists, "Open… button")
-        XCTAssertTrue(presetPicker.exists, "quality picker")
+        let dropZone = element("dropZone", in: window)
+        let openButton = window.buttons["openButton"]
+        let presetPicker = element("presetPicker", in: window)
+        XCTAssertTrue(dropZone.waitForExistence(timeout: 30), "drop zone")
+        XCTAssertTrue(openButton.waitForExistence(timeout: 10), "Open… button")
+        XCTAssertTrue(presetPicker.waitForExistence(timeout: 10), "quality picker")
 
         // Change the preset to E-mail, then back to Screen.
         for title in ["E-mail", "Screen"] {
-            let segment = app.descendants(matching: .any)
-                .matching(NSPredicate(format: "label == %@ OR title == %@", title, title))
-                .firstMatch
-            XCTAssertTrue(segment.waitForExistence(timeout: 5), "preset segment \(title)")
+            let byTitle = NSPredicate(format: "label == %@ OR title == %@", title, title)
+            var segment = presetPicker.descendants(matching: .any).matching(byTitle).firstMatch
+            if !segment.waitForExistence(timeout: 5) {
+                // The identifier may sit on the segments rather than on their container.
+                segment = window.descendants(matching: .any).matching(byTitle).firstMatch
+            }
+            XCTAssertTrue(segment.waitForExistence(timeout: 10), "preset segment \(title)")
             segment.click()
         }
 
         try app.performAccessibilityAudit()
 
-        let screenshot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        let screenshot = XCTAttachment(screenshot: window.screenshot())
         screenshot.name = "main-window"
         screenshot.lifetime = .keepAlways
         add(screenshot)
@@ -71,13 +93,12 @@ final class PlumeUITests: XCTestCase {
 
         let app = XCUIApplication()
         app.launchArguments = ["-PlumeUITestOpen", input.path(percentEncoded: false)]
-        app.launch()
-        app.activate()
+        let window = launch(app)
 
         // Wait for the final result line (not the "Compressing …" one). On macOS the text of a SwiftUI Text is
         // usually exposed as the value; the app also sets it as the label.
-        let resultLine = app.staticTexts["resultLine"]
-        XCTAssertTrue(resultLine.waitForExistence(timeout: 30), "result line")
+        let resultLine = window.staticTexts["resultLine"]
+        XCTAssertTrue(resultLine.waitForExistence(timeout: 60), "result line")
         let finished = NSPredicate(
             format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@ OR label CONTAINS[c] %@ OR value CONTAINS[c] %@"
                 + " OR label BEGINSWITH %@ OR value BEGINSWITH %@",
@@ -100,7 +121,7 @@ final class PlumeUITests: XCTestCase {
             XCTAssertFalse(fileManager.fileExists(atPath: output.path(percentEncoded: false)), "nothing saved")
         }
 
-        let screenshot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        let screenshot = XCTAttachment(screenshot: window.screenshot())
         screenshot.name = "result"
         screenshot.lifetime = .keepAlways
         add(screenshot)

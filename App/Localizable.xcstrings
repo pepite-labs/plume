@@ -10,6 +10,9 @@
     "an unexpected error occurred." : {
       "comment" : "Reason, completes \"Plume could not process <file>: \"."
     },
+    "Compress a PDF" : {
+      "comment" : "Accessibility label of the main window's content."
+    },
     "Compressing %@…" : {
       "comment" : "Status line while a file is being compressed. The argument is the file name."
     },
@@ -27,6 +30,9 @@
     },
     "Open…" : {
       "comment" : "Button that opens a file chooser to pick a PDF."
+    },
+    "Or click to choose a PDF file." : {
+      "comment" : "Accessibility hint of the drop area: clicking it opens the file chooser."
     },
     "Plume could not process %@: %@" : {
       "comment" : "Result line after an error. Arguments: file name, reason (one of the \"reason\" strings)."

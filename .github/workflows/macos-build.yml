@@ -136,6 +136,21 @@ jobs:
       - name: Allow UI automation without a prompt
         run: sudo automationmodetool enable-automationmode-without-authentication || true
 
+      # First Intel run (spindump): XCTest opened the Apple menu's recent items for inspection, and the app's main
+      # thread then waited forever on com.apple.iconservices, whose agent launchd had throttled after a crash.
+      # Best effort: clear the recent items and restart the icon services before the UI tests.
+      - name: Prepare the desktop session for UI tests
+        run: |
+          sfl="$HOME/Library/Application Support/com.apple.sharedfilelist"
+          ls -la "$sfl" || true
+          rm -f "$sfl"/com.apple.LSSharedFileList.Recent*.sfl* || true
+          ls -la "$sfl" || true
+          killall sharedfilelistd 2> /dev/null || true
+          sudo launchctl kickstart -k system/com.apple.iconservices || true
+          launchctl kickstart -k "gui/$(id -u)/com.apple.iconservices.iconservicesagent" || true
+          sleep 5
+          pgrep -lf iconservices || true
+
       - name: UI tests (XCUITest, accessibility audit, screenshots)
         env:
           # xcodebuild passes TEST_RUNNER_<name> to the test runner as <name>. The runner may be sandboxed: the

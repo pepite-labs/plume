@@ -10,7 +10,7 @@ struct ContentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            DropZoneView(isTargeted: isTargeted)
+            DropZoneView(isTargeted: isTargeted) { chooseFile() }
                 .dropDestination(for: URL.self) { urls, _ in
                     guard let url = urls.first(where: { $0.pathExtension.lowercased() == "pdf" }),
                           !model.isWorking else { return false }
@@ -19,7 +19,7 @@ struct ContentView: View {
                 } isTargeted: { isTargeted = $0 }
 
             HStack(spacing: 12) {
-                Button("Open…") { isImporting = true }
+                Button("Open…", action: chooseFile)
                     .keyboardShortcut("o")
                     .accessibilityIdentifier("openButton")
                     .disabled(model.isWorking)
@@ -58,6 +58,9 @@ struct ContentView: View {
             .frame(minHeight: 24)
         }
         .padding(20)
+        // The window content is one container with a name, so that it is not an unnamed group.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Compress a PDF"))
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.pdf]) { result in
             if case .success(let url) = result {
                 Task { await model.compress(url) }
@@ -70,6 +73,13 @@ struct ContentView: View {
             }
             #endif
         }
+    }
+}
+
+extension ContentView {
+    /// Opens the file chooser (the Open… button and a click on the drop area).
+    func chooseFile() {
+        if !model.isWorking { isImporting = true }
     }
 }
 
