@@ -9,9 +9,9 @@ import XCTest
 /// clears the recent items and restarts the icon agent before these tests.
 ///
 /// Accessibility audit policy: strict on Apple silicon (the native arm64 CI job), where every issue fails the test
-/// except two documented false positives (see `isHostingViewGroup` and `isTitleBarControl`). On the Intel runner the audit does not complete
-/// in time (« Audit failed to complete in time »), so CI sets TEST_RUNNER_PLUME_SKIP_AUDIT there and the test skips
-/// only the audit, with a note in the test report.
+/// except two documented false positives (see `isHostingViewGroup` and `isTitleBarControl`). On Intel runners the audit did not complete
+/// in time while iconservicesagent crash-looped (actions/runner-images#14751); CI applies a workaround, and can set
+/// TEST_RUNNER_PLUME_SKIP_AUDIT so the test skips only the audit, with a note in the test report.
 final class PlumeUITests: XCTestCase {
     /// Launches the app and waits for its window, with a generous timeout for slow CI machines.
     @MainActor
