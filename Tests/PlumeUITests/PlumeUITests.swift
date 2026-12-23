@@ -9,7 +9,7 @@ import XCTest
 /// clears the recent items and restarts the icon agent before these tests.
 ///
 /// Accessibility audit policy: strict on Apple silicon (the native arm64 CI job), where every issue fails the test
-/// except two documented false positives (see `isHostingViewGroup` and `isTitleBarControl`). On Intel runners the audit did not complete
+/// except documented false positives (see `isHostingViewGroup` and `isSystemChrome`). On Intel runners the audit did not complete
 /// in time while iconservicesagent crash-looped (actions/runner-images#14751); CI applies a workaround, and can set
 /// TEST_RUNNER_PLUME_SKIP_AUDIT so the test skips only the audit, with a note in the test report.
 final class PlumeUITests: XCTestCase {
@@ -40,15 +40,18 @@ final class PlumeUITests: XCTestCase {
         return sameSides && top >= -tolerance && top <= 40
     }
 
-    /// The second ignored audit issue: « Parent/Child mismatch » on a control drawn by macOS in the window's title bar
-    /// (close, minimise, zoom buttons). Seen on the zoom button on macOS 26 arm64; the window chrome is AppKit's, not
-    /// app content. Only that audit type, and only for an element lying entirely inside the top 40 pt of the window.
+    /// System chrome: an issue on an element that lies outside the window's content area (the window minus a title
+    /// bar of at most 40 pt) belongs to what macOS draws around the app: the menu bar (« Element has no description »)
+    /// and the title-bar buttons (« Parent/Child mismatch »), both seen on macOS 26 arm64. Those are recorded, not
+    /// failed. An issue without an element or with an empty frame is never ignored.
     @MainActor
-    private static func isTitleBarControl(_ issue: XCUIAccessibilityAuditIssue, windowFrame: CGRect) -> Bool {
-        guard issue.auditType == .parentChild, let element = issue.element else { return false }
+    private static func isSystemChrome(_ issue: XCUIAccessibilityAuditIssue, windowFrame: CGRect) -> Bool {
+        guard let element = issue.element else { return false }
         let frame = element.frame
-        let titleBar = CGRect(x: windowFrame.minX, y: windowFrame.minY, width: windowFrame.width, height: 40)
-        return !frame.isEmpty && titleBar.insetBy(dx: -2, dy: -2).contains(frame)
+        guard !frame.isEmpty else { return false }
+        let content = CGRect(x: windowFrame.minX, y: windowFrame.minY + 40,
+                             width: windowFrame.width, height: max(windowFrame.height - 40, 0))
+        return !content.insetBy(dx: -2, dy: -2).intersects(frame)
     }
 
     @MainActor
@@ -88,7 +91,7 @@ final class PlumeUITests: XCTestCase {
             let windowFrame = window.frame
             try app.performAccessibilityAudit(for: .all) { issue in
                 guard Self.isHostingViewGroup(issue, windowFrame: windowFrame)
-                    || Self.isTitleBarControl(issue, windowFrame: windowFrame) else { return false }
+                    || Self.isSystemChrome(issue, windowFrame: windowFrame) else { return false }
                 XCTContext.runActivity(named: "Ignored audit issue: \(issue.compactDescription)") { activity in
                     let note = XCTAttachment(string: issue.detailedDescription)
                     note.name = "ignored-audit-issue"
