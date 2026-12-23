@@ -8,9 +8,28 @@ public struct RenderedPage: Equatable, Sendable {
     public var height: Int
     /// `width × height × 4` bytes, rows without padding, RGBA.
     public var pixels: [UInt8]
+
+    public init(width: Int, height: Int, pixels: [UInt8]) {
+        self.width = width
+        self.height = height
+        self.pixels = pixels
+    }
 }
 
-/// Measurements used by the corpus tests and the benchmark: page count, text per page, a page render and PSNR.
+/// How close page 1 of a compressed file is to the original, both rendered at the same resolution.
+public struct PageFidelity: Equatable, Sendable {
+    /// Mean SSIM of the luma (1 = identical).
+    public var ssim: Double
+    /// PSNR over R, G and B in dB (`.infinity` = identical).
+    public var psnr: Double
+
+    public init(ssim: Double, psnr: Double) {
+        self.ssim = ssim
+        self.psnr = psnr
+    }
+}
+
+/// Measurements used by the corpus tests and the benchmark: page count, text per page, a page render, PSNR and SSIM.
 /// Documents are opened and released inside each call; none is shared.
 public enum PDFInspector {
     /// The number of pages Core Graphics sees, or nil when it cannot open the file.
@@ -128,5 +147,96 @@ public enum PDFInspector {
         guard let a = comparisonRender(original, pageIndex: index, dpi: dpi),
               let b = comparisonRender(output, pageIndex: index, dpi: dpi) else { return nil }
         return psnr(a, b)
+    }
+
+    // MARK: SSIM at print resolution
+
+    /// SSIM and PSNR of page `index` of `output` against the same page of `original`, both rendered by `render` at
+    /// `dpi` (300 by default), without the box filter. At 300 dpi every preset's images are drawn at or above their
+    /// own resolution, so the comparison no longer depends on a non-integer resampling to 72 dpi (the M0 anomaly:
+    /// design/engine-comparison.md).
+    public static func fidelity(original: URL, output: URL, pageIndex index: Int = 0,
+                                dpi: Double = 300) -> PageFidelity? {
+        guard let a = render(original, pageIndex: index, dpi: dpi),
+              let b = render(output, pageIndex: index, dpi: dpi),
+              let similarity = ssim(a, b), let peak = psnr(a, b) else { return nil }
+        return PageFidelity(ssim: similarity, psnr: peak)
+    }
+
+    /// The SSIM window side and the step between windows, in pixels.
+    public static let ssimWindow = 8
+    public static let ssimStride = 4
+
+    /// Mean structural similarity (Wang, Bovik, Sheikh and Simoncelli, IEEE Trans. Image Processing 13(4), 2004) of
+    /// the luma (ITU-R BT.601: 0.299 R + 0.587 G + 0.114 B) over `ssimWindow` × `ssimWindow` windows every
+    /// `ssimStride` pixels, with uniform weights and the usual constants C1 = (0.01 × 255)², C2 = (0.03 × 255)². 1 for
+    /// identical pages; nil when the sizes differ or the page is smaller than one window.
+    public static func ssim(_ a: RenderedPage, _ b: RenderedPage) -> Double? {
+        guard a.width == b.width, a.height == b.height, a.pixels.count == b.pixels.count,
+              a.pixels.count >= a.width * a.height * 4,
+              a.width >= ssimWindow, a.height >= ssimWindow else { return nil }
+        let x = luma(a)
+        let y = luma(b)
+        let width = a.width
+        let window = ssimWindow
+        let count = Double(window * window)
+        let c1 = (0.01 * 255) * (0.01 * 255)
+        let c2 = (0.03 * 255) * (0.03 * 255)
+        var total = 0.0
+        var windows = 0
+        x.withUnsafeBufferPointer { px in
+            y.withUnsafeBufferPointer { py in
+                var top = 0
+                while top + window <= a.height {
+                    var left = 0
+                    while left + window <= width {
+                        var sumX = 0.0, sumY = 0.0, sumXX = 0.0, sumYY = 0.0, sumXY = 0.0
+                        for row in top..<(top + window) {
+                            let start = row * width + left
+                            for index in start..<(start + window) {
+                                let vx = Double(px[index])
+                                let vy = Double(py[index])
+                                sumX += vx
+                                sumY += vy
+                                sumXX += vx * vx
+                                sumYY += vy * vy
+                                sumXY += vx * vy
+                            }
+                        }
+                        let meanX = sumX / count
+                        let meanY = sumY / count
+                        // Not clamped at 0: with identical windows, 2 × covariance and varX + varY are then the
+                        // same number, so SSIM is exactly 1 (C2 > 0 keeps the denominator positive).
+                        let varX = sumXX / count - meanX * meanX
+                        let varY = sumYY / count - meanY * meanY
+                        let covariance = sumXY / count - meanX * meanY
+                        let numerator = (2 * meanX * meanY + c1) * (2 * covariance + c2)
+                        let denominator = (meanX * meanX + meanY * meanY + c1) * (varX + varY + c2)
+                        total += numerator / denominator
+                        windows += 1
+                        left += ssimStride
+                    }
+                    top += ssimStride
+                }
+            }
+        }
+        guard windows > 0 else { return nil }
+        return total / Double(windows)
+    }
+
+    /// The BT.601 luma of each pixel, from 0 to 255.
+    static func luma(_ page: RenderedPage) -> [Float] {
+        let count = page.width * page.height
+        var result = [Float](repeating: 0, count: count)
+        page.pixels.withUnsafeBufferPointer { source in
+            result.withUnsafeMutableBufferPointer { target in
+                for index in 0..<count {
+                    let base = index * 4
+                    target[index] = 0.299 * Float(source[base]) + 0.587 * Float(source[base + 1])
+                        + 0.114 * Float(source[base + 2])
+                }
+            }
+        }
+        return result
     }
 }

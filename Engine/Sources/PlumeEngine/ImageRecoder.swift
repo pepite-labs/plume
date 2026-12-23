@@ -88,7 +88,8 @@ enum ImageRecoder {
         return context.makeImage()
     }
 
-    /// Baseline JPEG at `quality` (0…1) through ImageIO.
+    /// Baseline JPEG at `quality` (0…1) through ImageIO, without any ICC profile ImageIO may embed
+    /// (`JPEGMarkers.strippingICC`: the PDF /ColorSpace governs, a profile only adds bytes).
     static func encode(_ image: CGImage, quality: Double) -> Result? {
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(output as CFMutableData,
@@ -97,6 +98,36 @@ enum ImageRecoder {
         let properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
         CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination), output.length > 0 else { return nil }
-        return Result(data: Data(referencing: output), width: image.width, height: image.height)
+        let jpeg = JPEGMarkers.strippingICC(Data(referencing: output))
+        return Result(data: jpeg, width: image.width, height: image.height)
+    }
+
+    /// 8-bit gray samples (`width` × `height`, rows without padding) resampled to `newWidth` × `newHeight` with Core
+    /// Graphics' high-quality interpolation; the result has rows without padding too. For soft masks: no colour
+    /// management happens, as source and destination are both Device Gray.
+    static func resizeGray(_ samples: Data, width: Int, height: Int, newWidth: Int, newHeight: Int) -> Data? {
+        guard width > 0, height > 0, newWidth > 0, newHeight > 0, samples.count >= width * height,
+              let provider = CGDataProvider(data: samples as CFData),
+              let source = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8,
+                                   bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                                   provider: provider, decode: nil, shouldInterpolate: false,
+                                   intent: .defaultIntent),
+              let context = CGContext(data: nil, width: newWidth, height: newHeight, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(source, in: CGRect(x: 0, y: 0, width: newWidth, height: newHeight))
+        guard let base = context.data else { return nil }
+        // The context may pad its rows: copy them out one by one.
+        let rowBytes = context.bytesPerRow
+        var result = Data(count: newWidth * newHeight)
+        result.withUnsafeMutableBytes { target in
+            guard let destination = target.baseAddress else { return }
+            for row in 0..<newHeight {
+                (destination + row * newWidth).copyMemory(from: base + row * rowBytes, byteCount: newWidth)
+            }
+        }
+        return result
     }
 }

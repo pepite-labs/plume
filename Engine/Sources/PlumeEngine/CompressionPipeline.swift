@@ -18,15 +18,19 @@ public enum CompressionPipeline {
     /// The smallest saving worth a new file: 5 %.
     public static let minimumSaving = 0.05
 
+    /// Compresses `input` with `settings` (a preset's: `Preset.settings`). `progress` is passed to the engine
+    /// (steps done, steps in all).
     @concurrent
-    public static func run(input: URL, preset: Preset, engine: any PdfCompressionEngine) async throws
-        -> CompressionOutcome {
-        try await run(input: input, preset: preset, engine: engine, pageCounter: { pageCount($0) })
+    public static func run(input: URL, settings: CompressionSettings, engine: any PdfCompressionEngine,
+                           progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> CompressionOutcome {
+        try await run(input: input, settings: settings, engine: engine, progress: progress,
+                      pageCounter: { pageCount($0) })
     }
 
-    /// Same as `run(input:preset:engine:)`, with the page counter of the safety check injected (tests).
+    /// Same as `run(input:settings:engine:progress:)`, with the page counter of the safety check injected (tests).
     @concurrent
-    static func run(input: URL, preset: Preset, engine: any PdfCompressionEngine,
+    static func run(input: URL, settings: CompressionSettings, engine: any PdfCompressionEngine,
+                    progress: (@Sendable (Int, Int) -> Void)? = nil,
                     pageCounter: @Sendable (URL) -> Int?) async throws -> CompressionOutcome {
         let fileManager = FileManager.default
         let before = try fileSize(input)
@@ -42,7 +46,8 @@ public enum CompressionPipeline {
         let temporary = workFolder.appendingPathComponent("output.pdf", isDirectory: false)
 
         try Task.checkCancellation()
-        let report = try await engine.compress(input: input, output: temporary, preset: preset)
+        let report = try await engine.compress(input: input, output: temporary, settings: settings,
+                                               progress: progress)
         try Task.checkCancellation()
 
         // Safety net: the result must open and keep every page.

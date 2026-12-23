@@ -485,11 +485,66 @@ def edge_cases(g, path):
             "form_cycle": True, "expected": {p: "any" for p in PRESETS}}
 
 
+def smask_photo(g, path):
+    """Written by rawpdf.py: three photos with soft masks (/SMask, 8-bit DeviceGray, Flate) over a coloured page, one
+    per page. Page 1: a Flate RGB photo (like a PNG with alpha); page 2: a JPEG photo that shares page 1's mask (the
+    mask must be handled once); page 3: a JPEG photo whose mask has /Decode [1 0], outside the one case Plume
+    resamples (kept at its size: `softMasksKept`). Added after the other files, so their bytes do not change."""
+    W = rawpdf.Writer()
+    w, h = g.px(2000), g.px(1500)
+    font = W.add({"Type": Name("Font"), "Subtype": Name("Type1"), "BaseFont": Name("Helvetica"),
+                  "Encoding": Name("WinAnsiEncoding")})
+
+    def alpha():
+        """Opaque in the middle, fading out towards the edges, with a few soft shapes: smooth, as masks usually are."""
+        a = Image.radial_gradient("L").resize((w, h), Image.BICUBIC).point(lambda v: 255 - min(255, v * 2 // 3))
+        d = ImageDraw.Draw(a)
+        for _ in range(5):
+            x0, y0 = g.rng.randint(0, w), g.rng.randint(0, h)
+            d.ellipse((x0, y0, x0 + w // 6, y0 + h // 6), fill=g.rng.randint(0, 120))
+        return a.filter(ImageFilter.GaussianBlur(radius=max(1, w // 200))).tobytes()
+
+    def mask(extra=None):
+        d = {"Type": Name("XObject"), "Subtype": Name("Image"), "Width": w, "Height": h, "BitsPerComponent": 8,
+             "ColorSpace": Name("DeviceGray")}
+        d.update(extra or {})
+        return W.add_stream(alpha(), d)
+
+    def image(photo, smask, jpeg):
+        d = {"Type": Name("XObject"), "Subtype": Name("Image"), "Width": w, "Height": h, "BitsPerComponent": 8,
+             "ColorSpace": Name("DeviceRGB"), "SMask": smask}
+        if jpeg:
+            d["Filter"] = Name("DCTDecode")
+            return W.add_stream(jpeg_bytes(photo, 90), d, compress=False)
+        return W.add_stream(photo.tobytes(), d)
+
+    shared = mask()
+    kept = mask({"Decode": [1, 0]})
+    images = [("a Flate photo with a soft mask", image(g.photo(w, h), shared, jpeg=False)),
+              ("a JPEG photo sharing that soft mask", image(g.photo(w, h), shared, jpeg=True)),
+              ("a soft mask with /Decode, kept at its size", image(g.photo(w, h), kept, jpeg=True))]
+    pages_root = W.reserve()
+    page_refs = []
+    for text, ref in images:
+        t = ("Plume corpus: " + text).replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        stream = ("0.85 0.55 0.2 rg 0 0 595 842 re f\n0.2 0.35 0.7 rg 60 120 475 180 re f\n"
+                  "q 535 0 0 401 30 220 cm /Im0 Do Q\n0 0 0 rg BT /F1 12 Tf 50 790 Td (%s) Tj ET\n" % t)
+        content = W.add_stream(stream.encode("latin-1"))
+        page_refs.append(W.add({"Type": Name("Page"), "Parent": pages_root, "MediaBox": [0, 0, 595, 842],
+                                "Contents": content, "Resources": {"Font": {"F1": font}, "XObject": {"Im0": ref}}}))
+    W.add({"Type": Name("Pages"), "Kids": page_refs, "Count": len(page_refs)}, ref=pages_root)
+    root = W.add({"Type": Name("Catalog"), "Pages": pages_root})
+    W.write(path, root)
+    return {"kind": "smask", "pages": 3, "has_text": True, "images": 3, "image_px": [w, h],
+            "smask_images": 3, "smask_masks": 2, "smask_shared": 1, "smask_resamplable": 1,
+            "expected": {p: "compressed" for p in PRESETS}, "screen_max_ratio": 0.40}
+
+
 FILES = (("scan-colour-300dpi.pdf", scan_colour), ("scan-grey-300dpi.pdf", scan_grey),
          ("phone-photos.pdf", phone_photos), ("mixed-text-photos.pdf", mixed), ("text-only.pdf", text_only),
          ("vector-only.pdf", vector_only), ("already-optimised.pdf", already_optimised),
          ("edge-cases.pdf", edge_cases), ("encrypted.pdf", encrypted), ("signed.pdf", signed),
-         ("unsigned-signature-field.pdf", unsigned_field))
+         ("unsigned-signature-field.pdf", unsigned_field), ("smask-photo.pdf", smask_photo))
 
 
 def main(argv=None):

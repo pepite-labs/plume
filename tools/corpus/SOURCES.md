@@ -15,9 +15,9 @@ python -I -m unittest discover -s tools/corpus/tests
   gradients, shapes, strokes and noise made with Pillow. No photograph, scan or other third-party picture is used.
 - **No font is rasterised and none is embedded.** The « text » of the scans is glyph-like strokes; the real text uses
   the PDF base-14 font Helvetica by name, which every PDF reader supplies. The words are random syllables.
-- `edge-cases.pdf`, `signed.pdf` and `unsigned-signature-field.pdf` are written by `rawpdf.py`, a small standard-library PDF writer, for the objects
-  reportlab cannot produce (odd colour spaces, masks, `/Decode` arrays, shared images, Form XObjects, a signature
-  field).
+- `edge-cases.pdf`, `signed.pdf`, `unsigned-signature-field.pdf` and `smask-photo.pdf` are written by `rawpdf.py`, a
+  small standard-library PDF writer, for the objects reportlab cannot produce (odd colour spaces, masks, `/Decode`
+  arrays, shared images, Form XObjects, a signature field).
 - reportlab runs with `invariant=1`. Two runs on the same machine give byte-identical files. Other platforms or
   library builds may give different bytes, so tests assert the manifest's expectations, not the hashes.
 
@@ -43,6 +43,7 @@ corpus: see `requirements.txt`.
 | `encrypted.pdf` | 1 page, encrypted with a user password | refused as encrypted |
 | `signed.pdf` | 1 page with a signature field that has a value, `/SigFlags 3` (written by `rawpdf.py`; placeholder signature bytes, no certificate) | refused as signed |
 | `unsigned-signature-field.pdf` | the same with an empty signature field (no `/V`) and `/SigFlags 1` | not signed: must not be refused |
+| `smask-photo.pdf` | 3 pages, one 2000×1500 photo with a soft mask (8-bit DeviceGray, Flate) per page over a coloured page (written by `rawpdf.py`): a Flate RGB photo, a JPEG photo sharing its mask, a JPEG photo whose mask has `/Decode [1 0]` | soft masks downsampled with their image; a shared mask handled once; a mask outside the safe case kept (`softMasksKept`) |
 
 `edge-cases.pdf`:
 
@@ -70,6 +71,8 @@ The single source of truth for the Swift tests and the benchmark. For each file 
   qpdf+ImageIO engine and the Screen preset, on the full corpus only (`small: false`);
 - for `edge-cases.pdf`: `edge_images` (name, pages, `eligible` or `skip` with its reason), `skip_counts` and
   `eligible_images`.
+- for `smask-photo.pdf`: `smask_images` (images with a soft mask), `smask_masks` (distinct masks), `smask_shared`
+  (masks used by more than one image) and `smask_resamplable` (masks in the safe case Plume downsamples).
 
 `--small` makes the images 4 times smaller (same files, pages and objects; `already-optimised.pdf` is unchanged).
 Use it for quick tests only.

@@ -289,6 +289,27 @@ final class QPDFDocument {
         }
     }
 
+    /// Replaces the stream's data with unfiltered samples: no /Filter, no /DecodeParms, no /DL. The samples are not
+    /// written raw: the job leaves qpdf's stream compression on (no `compressStreams` key, so QPDFWriter's default
+    /// `compress_streams` true, qpdf 12.4.4 QPDFWriter_private.hh), and a modified stream without a filter is then
+    /// Flate-encoded on write (`QPDFWriter::will_filter_stream`, `qpdf_ef_compress`).
+    func replaceWithSamples(_ stream: qpdf_oh, data: Data) throws {
+        guard !data.isEmpty else { throw PlumeError.engine("empty sample data") }
+        let filter = qpdf_oh_new_null(qpdf)
+        let parms = qpdf_oh_new_null(qpdf)
+        data.withUnsafeBytes { raw in
+            let bytes = raw.bindMemory(to: UInt8.self)
+            qpdf_oh_replace_stream_data(qpdf, stream, bytes.baseAddress, bytes.count, filter, parms)
+        }
+        try check("replace stream data")
+        if let dict = dictionary(stream) {
+            for key in ["/Filter", "/DecodeParms", "/DL"] {
+                qpdf_oh_remove_key(qpdf, dict, key)
+                try check("remove \(key)")
+            }
+        }
+    }
+
     func setInt(_ handle: qpdf_oh, _ key: String, _ value: Int) throws {
         guard let dict = dictionary(handle) else { throw PlumeError.engine("no dictionary for \(key)") }
         qpdf_oh_replace_key(qpdf, dict, key, qpdf_oh_new_integer(qpdf, Int64(value)))

@@ -2,8 +2,9 @@ import CQPDF
 import Foundation
 
 /// A lossless qpdf rewrite (object streams, Flate streams recompressed at level 9, deterministic /ID); images are
-/// not touched and the preset is ignored. It was the M0 stand-in engine; it stays as a reference in the benchmark
-/// (what the lossless clean-up alone gains). Encrypted and signed files are refused (product decision P5).
+/// not touched and `settings` is ignored (no progress steps). It was the M0 stand-in engine; it stays as a reference
+/// in the benchmark (what the lossless clean-up alone gains). Encrypted and signed files are refused (product decision
+/// P5).
 public struct QPDFLosslessEngine: PdfCompressionEngine {
     public let id = "qpdf-lossless"
 
@@ -13,7 +14,8 @@ public struct QPDFLosslessEngine: PdfCompressionEngine {
     public static var qpdfVersion: String { QPDFDocument.libraryVersion }
 
     @concurrent
-    public func compress(input: URL, output: URL, preset: Preset) async throws -> CompressionReport {
+    public func compress(input: URL, output: URL, settings: CompressionSettings,
+                         progress: (@Sendable (Int, Int) -> Void)?) async throws -> CompressionReport {
         try PDFPreflight.check(input)
         let json = try QPDFDocument.cleanupJob(input: input, output: output)
         try Task.checkCancellation()

@@ -9,8 +9,20 @@ public protocol PdfCompressionEngine: Sendable {
     /// A stable identifier, for reports and the benchmark ("qpdf-imageio", "pdfkit", …).
     var id: String { get }
 
+    /// Writes the lighter PDF to `output` with `settings`. `progress`, when given, is called with (steps done,
+    /// steps in all) as the work advances, from the engine's own task (not on the main actor); an engine without
+    /// steps may never call it.
     @concurrent
-    func compress(input: URL, output: URL, preset: Preset) async throws -> CompressionReport
+    func compress(input: URL, output: URL, settings: CompressionSettings,
+                  progress: (@Sendable (Int, Int) -> Void)?) async throws -> CompressionReport
+}
+
+extension PdfCompressionEngine {
+    /// `compress(input:output:settings:progress:)` without progress reports.
+    @concurrent
+    public func compress(input: URL, output: URL, settings: CompressionSettings) async throws -> CompressionReport {
+        try await compress(input: input, output: output, settings: settings, progress: nil)
+    }
 }
 
 /// Errors reported by the engine and the pipeline. The app turns them into user-facing messages.

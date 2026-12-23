@@ -11,8 +11,9 @@ import PlumeMeasure
 /// and, when Ghostscript is given or found on PATH, `gs -dPDFSETTINGS=/ebook` and `/screen` run as an external
 /// command — a reference only, never linked with or shipped by Plume. Runs are sequential (PDFKit is not shared
 /// across threads). Measured per run: size before and after, pages kept, text kept (PDFKit's text of every page,
-/// white space collapsed), PSNR of page 1 against the original (Core Graphics at 144 dpi, box-averaged to 72 dpi), time, and the
-/// engine's image counts.
+/// white space collapsed), PSNR of page 1 against the original (Core Graphics at 144 dpi, box-averaged to 72 dpi,
+/// kept from M0 for continuity), SSIM and PSNR of page 1 rendered at 300 dpi (`ssim300`, `psnr300`), time, and the
+/// engine's image and soft-mask counts.
 @main
 enum PlumeBench {
     @MainActor
@@ -53,9 +54,13 @@ struct Row {
     var bytesOut: Int64?
     var textOK = "n/a"
     var psnr: Double?
+    var ssim300: Double?
+    var psnr300: Double?
     var milliseconds = 0.0
     var imagesRecoded: Int?
     var imagesSkipped: Int?
+    var softMasksDownsampled: Int?
+    var softMasksKept: Int?
     var skipDetail = ""
     var outcome = ""
     var notes = ""
@@ -162,7 +167,7 @@ struct Bench {
         do {
             switch run.kind {
             case .engine(let engine, let preset):
-                report = try await engine.compress(input: input, output: output, preset: preset)
+                report = try await engine.compress(input: input, output: output, settings: preset.settings)
             case .ghostscript(let executable, let setting):
                 try Self.runGhostscript(executable, setting: setting, input: input, output: output)
             }
@@ -189,6 +194,8 @@ struct Bench {
         if let report {
             row.imagesRecoded = report.imagesRecoded
             row.imagesSkipped = report.imagesSkipped.values.reduce(0, +)
+            row.softMasksDownsampled = report.softMasksDownsampled
+            row.softMasksKept = report.softMasksKept
             row.skipDetail = report.imagesSkipped.sorted { $0.key.rawValue < $1.key.rawValue }
                 .map { "\($0.key.rawValue)=\($0.value)" }.joined(separator: " ")
             if !report.warnings.isEmpty {
@@ -203,6 +210,10 @@ struct Bench {
             }
         }
         row.psnr = PDFInspector.psnr(original: input, output: output)
+        if let fidelity = PDFInspector.fidelity(original: input, output: output) {
+            row.ssim300 = fidelity.ssim
+            row.psnr300 = fidelity.psnr
+        }
 
         guard let ratio = row.ratio, row.pagesOut != nil, row.pagesOut == pagesIn else {
             row.outcome = "invalid"
@@ -300,15 +311,16 @@ struct Bench {
     }
 
     static func csv(_ rows: [Row]) -> String {
-        var lines = ["file,engine,preset,pages_in,pages_out,bytes_in,bytes_out,ratio,text_ok,psnr_p1_db,ms,"
-            + "images_recoded,images_skipped,skip_detail,outcome,notes"]
+        var lines = ["file,engine,preset,pages_in,pages_out,bytes_in,bytes_out,ratio,text_ok,psnr_p1_db,ssim300,"
+            + "psnr300,ms,images_recoded,images_skipped,smasks_downsampled,smasks_kept,skip_detail,outcome,notes"]
         for row in rows {
             let fields: [String] = [
                 row.file, row.engine, row.preset,
                 text(row.pagesIn), text(row.pagesOut), String(row.bytesIn), text(row.bytesOut),
-                format(row.ratio, digits: 4), row.textOK, format(row.psnr, digits: 2),
-                format(row.milliseconds, digits: 0),
-                text(row.imagesRecoded), text(row.imagesSkipped), row.skipDetail, row.outcome, row.notes,
+                format(row.ratio, digits: 4), row.textOK, format(row.psnr, digits: 2), format(row.ssim300, digits: 4),
+                format(row.psnr300, digits: 2), format(row.milliseconds, digits: 0),
+                text(row.imagesRecoded), text(row.imagesSkipped), text(row.softMasksDownsampled),
+                text(row.softMasksKept), row.skipDetail, row.outcome, row.notes,
             ]
             lines.append(fields.map { csvField($0) }.joined(separator: ","))
         }
@@ -353,17 +365,21 @@ struct Bench {
                 + "app's never-larger rule (compressed only when at least 5 % smaller). `text` compares PDFKit's text of "
                 + "every page (white space collapsed) with the original's. `PSNR` compares page 1 of both files, each "
                 + "rendered by Core Graphics at 144 dpi then box-averaged 2 × 2 to 72 dpi, which removes the aliasing of "
-                + "images drawn without interpolation (inf = identical). `recoded` / `skipped` are the engine's image "
-                + "counts (qpdf-imageio only). pdfkit ignores presets; qpdf-lossless is the clean-up alone; Ghostscript "
-                + "is a reference.",
+                + "images drawn without interpolation (inf = identical); it is kept from M0 for continuity. `SSIM300` "
+                + "and `PSNR300` compare page 1 rendered at 300 dpi without any filter: SSIM of the BT.601 luma, 8 × 8 "
+                + "windows every 4 pixels (1 = identical). `recoded` / `skipped` are the engine's image counts and "
+                + "`smasks` the soft masks downsampled with their image / kept at their size (qpdf-imageio only; "
+                + "masks are not counted as images). pdfkit ignores presets; qpdf-lossless is the clean-up alone; "
+                + "Ghostscript is a reference.",
             "",
             "Timings come from the CI runner named above (a shared virtual machine): compare them between engines, "
                 + "not as absolute speeds on a real Mac.",
             "",
             "## Totals",
             "",
-            "| engine | preset | files measured | bytes in | bytes out | ratio | compressed | text kept | min PSNR (dB) | time (ms) |",
-            "|---|---|---:|---:|---:|---:|---:|---|---:|---:|",
+            "| engine | preset | files measured | bytes in | bytes out | ratio | compressed | text kept | min PSNR (dB) "
+                + "| min SSIM300 | min PSNR300 (dB) | time (ms) |",
+            "|---|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|",
         ]
         for run in runs {
             let group = rows.filter { $0.engine == run.engine && $0.preset == run.preset && $0.measured }
@@ -374,26 +390,32 @@ struct Bench {
             let withText = group.filter { $0.textOK != "n/a" }
             let textKept = "\(withText.filter { $0.textOK == "yes" }.count)/\(withText.count)"
             let minPSNR = group.compactMap(\.psnr).min()
+            let minSSIM300 = group.compactMap(\.ssim300).min()
+            let minPSNR300 = group.compactMap(\.psnr300).min()
             let time = group.reduce(0.0) { $0 + $1.milliseconds }
             lines.append("| \(run.engine) | \(run.preset) | \(group.count) | \(megabytes(bytesIn)) | "
                 + "\(megabytes(bytesOut)) | \(format(ratio, digits: 3)) | \(compressed) | \(textKept) | "
-                + "\(format(minPSNR, digits: 1)) | \(format(time, digits: 0)) |")
+                + "\(format(minPSNR, digits: 1)) | \(format(minSSIM300, digits: 4)) | "
+                + "\(format(minPSNR300, digits: 1)) | \(format(time, digits: 0)) |")
         }
         for run in runs {
             lines += [
                 "",
                 "## \(run.engine) \(run.preset)",
                 "",
-                "| file | bytes in | bytes out | ratio | pages | text | PSNR p1 (dB) | ms | recoded | skipped | outcome | notes |",
-                "|---|---:|---:|---:|---|---|---:|---:|---:|---|---|---|",
+                "| file | bytes in | bytes out | ratio | pages | text | PSNR p1 (dB) | SSIM300 | PSNR300 (dB) | ms "
+                    + "| recoded | skipped | smasks (down / kept) | outcome | notes |",
+                "|---|---:|---:|---:|---|---|---:|---:|---:|---:|---:|---|---:|---|---|",
             ]
             for row in rows where row.engine == run.engine && row.preset == run.preset {
                 let pages = "\(row.pagesIn.map { String($0) } ?? "?") → \(row.pagesOut.map { String($0) } ?? "–")"
                 let skipped = row.skipDetail.isEmpty ? text(row.imagesSkipped) : row.skipDetail
+                let smasks = row.softMasksDownsampled.map { "\($0) / \(row.softMasksKept ?? 0)" } ?? ""
                 let cells = [
                     row.file, megabytes(row.bytesIn), megabytes(row.bytesOut), format(row.ratio, digits: 3), pages,
-                    row.textOK, format(row.psnr, digits: 1), format(row.milliseconds, digits: 0),
-                    text(row.imagesRecoded), skipped, row.outcome, row.notes,
+                    row.textOK, format(row.psnr, digits: 1), format(row.ssim300, digits: 4),
+                    format(row.psnr300, digits: 1), format(row.milliseconds, digits: 0),
+                    text(row.imagesRecoded), skipped, smasks, row.outcome, row.notes,
                 ].map { markdownCell($0) }
                 lines.append("| " + cells.joined(separator: " | ") + " |")
             }

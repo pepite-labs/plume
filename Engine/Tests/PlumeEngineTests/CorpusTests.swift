@@ -80,12 +80,14 @@ enum Thresholds {
     }
 
     /// Screen preset, full corpus only: the largest accepted bytes out / bytes in. Measured: phone-photos 0.054,
-    /// scan-colour 0.170, scan-grey 0.300, mixed-text-photos 0.114.
+    /// scan-colour 0.170, scan-grey 0.300, mixed-text-photos 0.114. smask-photo (added in M1, not benched yet): the
+    /// manifest's provisional 0.40.
     static let screenMaxRatio: [String: Double] = [
         "phone-photos.pdf": 0.25,
         "scan-colour-300dpi.pdf": 0.30,
         "scan-grey-300dpi.pdf": 0.45,
         "mixed-text-photos.pdf": 0.20,
+        "smask-photo.pdf": 0.40,
     ]
 }
 
@@ -114,7 +116,8 @@ enum Thresholds {
 
             let outcome: CompressionOutcome
             do {
-                outcome = try await CompressionPipeline.run(input: input, preset: preset, engine: QPDFImageEngine())
+                outcome = try await CompressionPipeline.run(input: input, settings: preset.settings,
+                                                          engine: QPDFImageEngine())
             } catch let error as PlumeError {
                 switch (expected, error) {
                 case ("encrypted", .encrypted), ("signed", .signed):
@@ -169,7 +172,7 @@ enum Thresholds {
         var sizes: [Preset: Int64] = [:]
         for preset in Preset.allCases {
             let output = work.file("\(preset.rawValue).pdf")
-            _ = try await QPDFImageEngine().compress(input: input, output: output, preset: preset)
+            _ = try await QPDFImageEngine().compress(input: input, output: output, settings: preset.settings)
             sizes[preset] = try CompressionPipeline.fileSize(output)
         }
         let email = sizes[.email] ?? .max
@@ -177,6 +180,92 @@ enum Thresholds {
         let highQuality = sizes[.highQuality] ?? .max
         #expect(email <= screen, "\(name): e-mail \(email), screen \(screen)")
         #expect(screen <= highQuality, "\(name): screen \(screen), high quality \(highQuality)")
+    }
+
+    /// Gentler presets keep more of the page: SSIM of page 1 at 300 dpi (design/engine-comparison.md, « M1 metric »)
+    /// is ordered High quality ≥ Screen ≥ E-mail. The 72-dpi PSNR did not give this order on scan-colour (the M0
+    /// anomaly).
+    @Test(arguments: ["phone-photos.pdf", "scan-colour-300dpi.pdf", "scan-grey-300dpi.pdf", "mixed-text-photos.pdf"])
+    func ssimIsOrderedByPreset(name: String) async throws {
+        guard let input = Corpus.file(name) else { return }
+        let work = try WorkFolder()
+        defer { work.remove() }
+        var ssim: [Preset: Double] = [:]
+        for preset in Preset.allCases {
+            let output = work.file("\(preset.rawValue).pdf")
+            _ = try await QPDFImageEngine().compress(input: input, output: output, settings: preset.settings)
+            let fidelity = try #require(PDFInspector.fidelity(original: input, output: output), "\(name) \(preset)")
+            ssim[preset] = fidelity.ssim
+        }
+        let email = ssim[.email] ?? 0
+        let screen = ssim[.screen] ?? 0
+        let highQuality = ssim[.highQuality] ?? 0
+        #expect(highQuality >= screen, "\(name): high quality \(highQuality), screen \(screen)")
+        #expect(screen >= email, "\(name): screen \(screen), e-mail \(email)")
+        #expect(email > 0.5, "\(name): e-mail \(email)")
+    }
+
+    /// One image XObject of a page of the file: its /Width, and its soft mask's /Width and /Filter, if any.
+    struct PlacedImage: Equatable {
+        var width: Int
+        var maskWidth: Int?
+        var maskFilter: String?
+    }
+
+    /// The image XObjects named by each page's /Resources, page by page (keys in dictionary order).
+    static func placedImages(_ url: URL) throws -> [PlacedImage] {
+        let document = try QPDFDocument(reading: url)
+        guard let pageCount = document.pageCount else { return [] }
+        var result: [PlacedImage] = []
+        for index in 0..<pageCount {
+            guard let resources = document.inherited(document.page(index), "/Resources"),
+                  let xobjects = document.value(resources, "/XObject") else { continue }
+            for key in document.keys(xobjects) {
+                guard let image = document.value(xobjects, key), document.isStream(image),
+                      document.name(document.value(image, "/Subtype")) == "/Image" else { continue }
+                let mask = document.value(image, "/SMask")
+                result.append(PlacedImage(
+                    width: document.int(document.value(image, "/Width")) ?? 0,
+                    maskWidth: mask.flatMap { document.int(document.value($0, "/Width")) },
+                    maskFilter: mask.flatMap { document.name(document.value($0, "/Filter")) }))
+            }
+        }
+        return result
+    }
+
+    /// smask-photo.pdf: the soft mask of pages 1 and 2 (shared) ends with the width of its image and is
+    /// Flate-encoded again by qpdf; page 3's mask (/Decode) keeps its size; the report counts each mask once.
+    @Test(arguments: Preset.allCases)
+    func softMasksFollowTheirImage(preset: Preset) async throws {
+        guard let manifest = Corpus.manifest(), let entry = manifest.files["smask-photo.pdf"],
+              let input = Corpus.file("smask-photo.pdf") else { return }
+        let work = try WorkFolder()
+        defer { work.remove() }
+        let output = work.file("out.pdf")
+        let report = try await QPDFImageEngine().compress(input: input, output: output, settings: preset.settings)
+        let before = try Self.placedImages(input)
+        let after = try Self.placedImages(output)
+        try #require(before.count == 3 && after.count == 3, "\(before) → \(after)")
+        #expect(after.compactMap(\.maskWidth).count == entry.smaskImages)
+
+        for page in [0, 1] {
+            #expect(after[page].maskWidth == after[page].width, "page \(page + 1): \(after[page])")
+            #expect(after[page].maskFilter == "/FlateDecode", "page \(page + 1): \(after[page])")
+        }
+        #expect(after[2].maskWidth == before[2].maskWidth, "page 3: \(after[2])")
+
+        let sharedDownsampled = after[0].width < before[0].width
+        let keptMaskImageDownsampled = after[2].width < before[2].width
+        if !manifest.small && preset != .highQuality {
+            // 2000 px over A4 is above the Screen (1684 px) and E-mail (1123 px) targets.
+            #expect(sharedDownsampled && keptMaskImageDownsampled, "\(before) → \(after)")
+        }
+        #expect(report.softMasksDownsampled == (sharedDownsampled ? entry.smaskResamplable ?? 1 : 0), "\(report)")
+        #expect(report.softMasksKept == (keptMaskImageDownsampled ? 1 : 0), "\(report)")
+        // Masks are not images of the report: recoded + skipped = the images reached from the pages.
+        #expect(report.imagesRecoded + report.imagesSkipped.values.reduce(0, +) == entry.images, "\(report)")
+        #expect(report.imagesSkipped[.decodeFailed] == nil, "\(report.warnings)")
+        #expect(PDFInspector.pageCount(output) == entry.pages)
     }
 
     /// edge-cases.pdf: each image counted once (the shared one, the one in a Form, the inherited one), the cyclic
@@ -188,7 +277,7 @@ enum Thresholds {
         let work = try WorkFolder()
         defer { work.remove() }
         let output = work.file("out.pdf")
-        let report = try await QPDFImageEngine().compress(input: input, output: output, preset: preset)
+        let report = try await QPDFImageEngine().compress(input: input, output: output, settings: preset.settings)
 
         for reason in manifest.skipReasons {
             guard let skip = SkipReason(rawValue: reason) else {
@@ -215,7 +304,7 @@ enum Thresholds {
         for engine in engines {
             let output = work.file("\(engine.id).pdf")
             await #expect(throws: error, "\(engine.id)") {
-                _ = try await engine.compress(input: input, output: output, preset: .screen)
+                _ = try await engine.compress(input: input, output: output, settings: Preset.screen.settings)
             }
             #expect(!FileManager.default.fileExists(atPath: output.path(percentEncoded: false)), "\(engine.id)")
         }
@@ -228,7 +317,7 @@ enum Thresholds {
         let work = try WorkFolder()
         defer { work.remove() }
         let output = work.file("out.pdf")
-        _ = try await QPDFImageEngine().compress(input: input, output: output, preset: .screen)
+        _ = try await QPDFImageEngine().compress(input: input, output: output, settings: Preset.screen.settings)
         #expect(PDFInspector.pageCount(output) == 1)
     }
 
@@ -239,7 +328,7 @@ enum Thresholds {
         let work = try WorkFolder()
         defer { work.remove() }
         let output = work.file("out.pdf")
-        _ = try await PdfKitEngine().compress(input: input, output: output, preset: .screen)
+        _ = try await PdfKitEngine().compress(input: input, output: output, settings: Preset.screen.settings)
         #expect(PDFInspector.pageCount(output) == PDFInspector.pageCount(input))
     }
 
@@ -249,7 +338,7 @@ enum Thresholds {
         let work = try WorkFolder()
         defer { work.remove() }
         let output = work.file("out.pdf")
-        _ = try await QPDFLosslessEngine().compress(input: input, output: output, preset: .screen)
+        _ = try await QPDFLosslessEngine().compress(input: input, output: output, settings: Preset.screen.settings)
         let pagesIn = PDFInspector.pageCount(input)
         #expect(pagesIn != nil)
         #expect(PDFInspector.pageCount(output) == pagesIn)

@@ -66,7 +66,7 @@ public enum ImageEligibility {
 
     /// Classifies one image. The order of the tests matters: `/ImageMask` comes first, because a stencil mask also has
     /// one bit per component and no colour space, and must be reported as `imageMask`, not `bitsPerComponent1`.
-    public static func classify(_ image: ImageProperties, preset: Preset) -> ImageDecision {
+    public static func classify(_ image: ImageProperties, settings: CompressionSettings) -> ImageDecision {
         if image.isImageMask {
             return .skip(.imageMask)
         }
@@ -111,7 +111,7 @@ public enum ImageEligibility {
         if image.mask == .colorKeyArray {
             return .skip(.colorKeyMask)
         }
-        if max(image.width, image.height) < preset.minImageSide {
+        if max(image.width, image.height) < settings.minImageSide {
             return .skip(.small)
         }
         return .eligible

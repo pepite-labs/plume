@@ -23,7 +23,7 @@ import rawpdf  # noqa: E402
 PAGE = re.compile(rb"/Type\s*/Page(?![A-Za-z])")
 EXPECTED_FILES = {"scan-colour-300dpi.pdf", "scan-grey-300dpi.pdf", "phone-photos.pdf", "mixed-text-photos.pdf",
                   "text-only.pdf", "vector-only.pdf", "already-optimised.pdf", "edge-cases.pdf", "encrypted.pdf",
-                  "signed.pdf", "unsigned-signature-field.pdf"}
+                  "signed.pdf", "unsigned-signature-field.pdf", "smask-photo.pdf"}
 
 
 def generate(out):
@@ -134,6 +134,28 @@ class CorpusTest(unittest.TestCase):
         pages = re.findall(rb"<</Type /Page /Parent \d+ 0 R /MediaBox \[0 0 595 842\] /Contents \d+ 0 R( /Resources)?",
                            data)
         self.assertEqual(pages.count(b""), 1)                              # one page inherits /Resources
+
+    def test_smask_photo_has_a_shared_mask_and_a_kept_mask(self):
+        e = self.manifest["files"]["smask-photo.pdf"]
+        self.assertEqual(set(e["expected"].values()), {"compressed"})
+        self.assertEqual((e["images"], e["smask_images"], e["smask_masks"]), (3, 3, 2))
+        data = self.read("smask-photo.pdf")
+        objects = dict(re.findall(rb"(\d+) 0 obj\n(<<.*?>>)\nstream\n", data))
+        masks = re.findall(rb"/SMask (\d+) 0 R", data)
+        self.assertEqual(len(masks), 3)
+        self.assertEqual(len(set(masks)), 2)                               # page 1 and page 2 share one
+        shared = max(set(masks), key=masks.count)
+        self.assertEqual(masks.count(shared), 2)
+        w, h = e["image_px"]
+        for num in set(masks):
+            d = objects[num]
+            for token in (b"/Subtype /Image", b"/ColorSpace /DeviceGray", b"/BitsPerComponent 8",
+                          b"/Filter /FlateDecode", b"/Width %d" % w, b"/Height %d" % h):
+                self.assertIn(token, d, (num, token))
+            self.assertNotIn(b"/Matte", d)
+            self.assertEqual(b"/Decode [1 0]" in d, num != shared, num)    # the unshared one is kept
+        self.assertEqual(data.count(b"/DCTDecode"), 2)
+        self.assertEqual(data.count(b"/ColorSpace /DeviceRGB"), 3)
 
     def test_two_runs_give_the_same_bytes_on_the_same_machine(self):
         self.maxDiff = None

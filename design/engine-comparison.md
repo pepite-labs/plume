@@ -119,3 +119,21 @@ On scan-colour-300dpi.pdf, High quality scores a lower PSNR than Screen (38.1 ag
 more pixels and a higher JPEG quality. This is probably an artefact of comparing at 72 dpi: 200 dpi images are
 resampled by a non-integer factor, 144 dpi ones by exactly 2. It is probably not a quality loss: High quality also scores below Screen on the other photo and scan files. In M1, compare at the
 images' native resolution, or use SSIM.
+
+## M1 metric (SSIM at 300 dpi)
+
+From M1, `plume-bench` and the corpus tests also compare page 1 rendered at 300 dpi, without any filter
+(`PDFInspector.fidelity`):
+
+- `ssim300`: mean SSIM (Wang et al., 2004) of the luma (ITU-R BT.601), 8 × 8 windows every 4 pixels, uniform
+  weights, C1 = (0.01 × 255)², C2 = (0.03 × 255)²; 1 means identical;
+- `psnr300`: PSNR over R, G and B at the same resolution.
+
+At 300 dpi every preset's images are drawn at or above their own resolution, so the score no longer depends on a
+non-integer resampling. The 72-dpi PSNR column stays, for continuity with the M0 numbers above. A corpus test
+requires High quality ≥ Screen ≥ E-mail in SSIM on phone-photos, scan-colour, scan-grey and mixed-text-photos.
+
+The same iteration downsamples soft masks with their image (in the safe case: 8-bit DeviceGray, Flate or
+unfiltered, no /Decode other than [0 1], no /Matte, and only when the result is smaller; others are counted as
+`softMasksKept`), removes any ICC profile ImageIO may embed in the re-encoded JPEGs (the image dictionary's
+/ColorSpace governs: ISO 32000-1, 8.9.5), and adds `smask-photo.pdf` to the corpus. The tables above are from M0; the next bench run gives the new numbers.

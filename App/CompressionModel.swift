@@ -39,7 +39,7 @@ final class CompressionModel {
             if accessing { url.stopAccessingSecurityScopedResource() }
         }
         do {
-            let outcome = try await CompressionPipeline.run(input: url, preset: preset, engine: engine)
+            let outcome = try await CompressionPipeline.run(input: url, settings: preset.settings, engine: engine)
             state = .done(outcome, fileName: fileName)
         } catch {
             state = .failed(fileName: fileName, error: error as? PlumeError)

@@ -6,19 +6,30 @@ import Testing
         #expect(Preset.default == .screen)
     }
 
+    /// The M0 values, unchanged (design/engine-comparison.md, « Presets »).
+    @Test func valuesAreTheDecidedOnes() {
+        #expect(Preset.screen.settings == CompressionSettings(maxDPI: 144, jpegQuality: 0.70))
+        #expect(Preset.email.settings == CompressionSettings(maxDPI: 96, jpegQuality: 0.55))
+        #expect(Preset.highQuality.settings == CompressionSettings(maxDPI: 200, jpegQuality: 0.82))
+    }
+
     @Test func strengthIsMonotonic() {
         // email is the strongest, highQuality the gentlest.
-        #expect(Preset.email.maxDPI < Preset.screen.maxDPI)
-        #expect(Preset.screen.maxDPI < Preset.highQuality.maxDPI)
-        #expect(Preset.email.jpegQuality < Preset.screen.jpegQuality)
-        #expect(Preset.screen.jpegQuality < Preset.highQuality.jpegQuality)
+        let email = Preset.email.settings
+        let screen = Preset.screen.settings
+        let highQuality = Preset.highQuality.settings
+        #expect(email.maxDPI < screen.maxDPI)
+        #expect(screen.maxDPI < highQuality.maxDPI)
+        #expect(email.jpegQuality < screen.jpegQuality)
+        #expect(screen.jpegQuality < highQuality.jpegQuality)
     }
 
     @Test(arguments: Preset.allCases)
     func valuesInRange(preset: Preset) {
-        #expect(preset.jpegQuality > 0 && preset.jpegQuality <= 1)
-        #expect(preset.maxDPI >= 72)
-        #expect(preset.minImageSide == 64)
-        #expect(preset.downsampleTrigger == 1.1)
+        let settings = preset.settings
+        #expect(settings.jpegQuality > 0 && settings.jpegQuality <= 1)
+        #expect(settings.maxDPI >= 72)
+        #expect(settings.minImageSide == 64)
+        #expect(settings.downsampleTrigger == 1.1)
     }
 }
