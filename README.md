@@ -1,6 +1,6 @@
 # Plume — make PDF files lighter on your Mac
 
-**Status: M1 test build in progress (unsigned, for early testers), in English, French and Dutch.**
+**Status: M1 test build 0.1.0 available (unsigned, for early testers), in English, French and Dutch.**
 
 Project page: <https://pepite-labs.github.io/plume/> (also [en français](https://pepite-labs.github.io/plume/fr/) and
 [in het Nederlands](https://pepite-labs.github.io/plume/nl/)).
@@ -25,9 +25,10 @@ phone photos and high-resolution pictures that are only ever read on screen or s
 
 ## Download and install
 
-The download is a disk image, `Plume-<version>-arm64.dmg`, on the
-[Releases page](https://github.com/pepite-labs/plume/releases/latest) (the first test build is coming soon), with
-its SHA-256 checksum in `Plume-<version>-arm64.dmg.sha256`. To check it, put both files in the same folder and run
+The current test build is **Plume 0.1.0** (unsigned): [download the disk image](https://github.com/pepite-labs/plume/releases/download/v0.1.0/Plume-0.1.0-arm64.dmg) ·
+[release notes](https://github.com/pepite-labs/plume/releases/tag/v0.1.0) · [SHA-256 file](https://github.com/pepite-labs/plume/releases/download/v0.1.0/Plume-0.1.0-arm64.dmg.sha256). SHA-256: `f57669b58ceb74697efe9905d152bad5711017b175430eb02dd1ee251e87e1a6`.
+Later versions appear on the [Releases page](https://github.com/pepite-labs/plume/releases), each disk image `Plume-<version>-arm64.dmg` with its SHA-256
+checksum in `Plume-<version>-arm64.dmg.sha256`. To check it, put both files in the same folder and run
 `shasum -a 256 -c Plume-<version>-arm64.dmg.sha256` in Terminal: it must answer `OK`.
 
 1. Open the disk image and drag Plume onto the Applications folder.
