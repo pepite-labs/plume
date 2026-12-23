@@ -5,7 +5,7 @@ stands until then.
 
 ## Method
 
-The `bench` workflow (`.github/workflows/bench.yml`, macOS Intel runner, non-blocking) generates the synthetic corpus
+The `bench` workflow (`.github/workflows/bench.yml`, macOS Apple-silicon runner, non-blocking) generates the synthetic corpus
 (`tools/corpus/`, see its `SOURCES.md`) and runs `plume-bench` (`Engine/Sources/plume-bench/`):
 
 - **qpdf-imageio**, with each preset (Screen, E-mail, High quality): Plume's engine;
@@ -15,7 +15,7 @@ The `bench` workflow (`.github/workflows/bench.yml`, macOS Intel runner, non-blo
 - **ghostscript** `/ebook` and `/screen`: a reference only, run as an external command, never linked or shipped.
 
 Measured per file and engine: size before and after and their ratio, pages kept, text kept (PDFKit's text of every
-page), PSNR of page 1 against the original (rendered at 144 dpi, box-averaged to 72 dpi), time (Intel runner),
+page), PSNR of page 1 against the original (rendered at 144 dpi, box-averaged to 72 dpi), time (Apple-silicon runner),
 and the engine's per-image counts. The workflow uploads `comparison.md` and `comparison.csv` as the `comparison` artifact.
 
 ## Results

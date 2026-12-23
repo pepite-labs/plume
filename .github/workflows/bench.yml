@@ -26,8 +26,9 @@ env:
   # The corpus wheels in tools/corpus/requirements.txt are pinned for CPython 3.12 only.
   PYTHON_VERSION: "3.12"
   XCODE_VERSION: "26.6"
-  # Same architectures as the Intel job of ci.yml, so that its qpdf cache entry is found.
-  QPDF_ARCHS: arm64-x86_64
+  # Apple silicon: Homebrew no longer ships Intel bottles (Ghostscript built from source hit the 1 h limit on
+  # macos-26-intel, run 51289206798). Same architecture set as ci-arm64.yml, so that its qpdf cache entry is found.
+  QPDF_ARCHS: arm64
   HOMEBREW_NO_AUTO_UPDATE: "1"
   HOMEBREW_NO_INSTALL_CLEANUP: "1"
   HOMEBREW_NO_ANALYTICS: "1"
@@ -35,7 +36,7 @@ env:
 jobs:
   bench:
     name: Engine comparison (plume-bench, non-blocking)
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 60
     continue-on-error: true
     steps:

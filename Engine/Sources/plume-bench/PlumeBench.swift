@@ -357,8 +357,8 @@ struct Bench {
                 + "counts (qpdf-imageio only). pdfkit ignores presets; qpdf-lossless is the clean-up alone; Ghostscript "
                 + "is a reference.",
             "",
-            "Timings come from the CI runner named above (a macOS Intel runner, not Apple silicon): compare them "
-                + "between engines, not with an Apple-silicon Mac.",
+            "Timings come from the CI runner named above (a shared virtual machine): compare them between engines, "
+                + "not as absolute speeds on a real Mac.",
             "",
             "## Totals",
             "",
