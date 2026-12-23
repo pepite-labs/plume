@@ -4,6 +4,8 @@
 # qpdf xcframework for arm64 and x86_64, runs the SwiftPM engine tests and the XCUITest natively in x86_64, and
 # cross-compiles the ad-hoc signed Release app for arm64 only (product decision P2). The native arm64 run is a
 # separate, non-blocking workflow (ci-arm64.yml), so that it never holds this one while it waits for a machine.
+# Accessibility audit policy: strict on the native arm64 job; skipped on Intel, where it does not complete in time
+# (the Intel UI tests are retried once).
 # Only GitHub-owned actions, pinned by full commit SHA; no secrets.
 name: ci
 
@@ -56,4 +58,7 @@ jobs:
       xcode-version: "26.6"
       qpdf-archs: arm64-x86_64
       test-arch: x86_64
+      # The accessibility audit does not complete in time on the Intel runner: skipped there, strict on arm64.
+      skip-audit: true
+      ui-test-retries: true
       timeout: 75

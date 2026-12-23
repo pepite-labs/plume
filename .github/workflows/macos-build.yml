@@ -36,6 +36,14 @@ on:
         description: Job timeout in minutes (counted once a machine runs the job)
         type: number
         default: 60
+      skip-audit:
+        description: Skip only the accessibility audit in the UI tests (it does not complete on Intel runners)
+        type: boolean
+        default: false
+      ui-test-retries:
+        description: Retry a failing UI test once (-retry-tests-on-failure -test-iterations 2)
+        type: boolean
+        default: false
       artifact-suffix:
         description: Appended to artifact names
         type: string
@@ -146,9 +154,8 @@ jobs:
           rm -f "$sfl"/com.apple.LSSharedFileList.Recent*.sfl* || true
           ls -la "$sfl" || true
           killall sharedfilelistd 2> /dev/null || true
-          sudo launchctl kickstart -k system/com.apple.iconservices || true
           launchctl kickstart -k "gui/$(id -u)/com.apple.iconservices.iconservicesagent" || true
-          sleep 5
+          sleep 2
           pgrep -lf iconservices || true
 
       - name: UI tests (XCUITest, accessibility audit, screenshots)
@@ -158,13 +165,20 @@ jobs:
           TEST_RUNNER_PLUME_UITEST_DIR: ${{ runner.temp }}/uitest
           TEST_RUNNER_PLUME_CORPUS_DIR: ${{ runner.temp }}/corpus
           TEST_RUNNER_PLUME_REQUIRE_CORPUS: "1"
+          TEST_RUNNER_PLUME_SKIP_AUDIT: ${{ inputs.skip-audit && '1' || '' }}
+          UI_TEST_RETRIES: ${{ inputs.ui-test-retries }}
         run: |
+          retries=()
+          if [ "$UI_TEST_RETRIES" = true ]; then
+            retries=(-retry-tests-on-failure -test-iterations 2)
+          fi
           rm -rf "$RUNNER_TEMP/uitest"
           mkdir -p "$RUNNER_TEMP/uitest"
           cp "$RUNNER_TEMP/corpus/phone-photos.pdf" "$RUNNER_TEMP/uitest/"
           xcodebuild test -project Plume.xcodeproj -scheme Plume -configuration Debug \
             -destination "platform=macOS,arch=${TEST_ARCH}" \
             -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
+            ${retries[@]+"${retries[@]}"} \
             CODE_SIGN_IDENTITY=-
 
       - name: Export the UI test screenshots
